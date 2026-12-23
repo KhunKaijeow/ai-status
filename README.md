@@ -6,11 +6,11 @@ No API keys, cloud polling, or native Node bindings are required — everything 
 
 ## Features
 
-- **Hover-First Status Bar**: Displays a compact `AI (N)` summary item alongside separate per-tool status bar items (e.g., `Codex 14%`, `Agy 36%`, `Copilot 5%`) with warning (`≥ 75%`) and critical (`≥ 90%`) highlights. Hovering over any tool immediately opens its dedicated `MarkdownString` tooltip with explicit-sized rounded SVG progress bars, reset countdowns, tokens, models, and Refresh / Dashboard links.
-- **Hover-First Explorer Sidebar (`AI Status`)**: Clean flat list of detected AI tools (no nested expanding required) — hover any tool item to immediately view its complete per-tool usage breakdown, quota bars, and model shares.
-- **Compact-by-Default Webview Dashboard (`AI Status: Open Dashboard`)**: Groups Quota-Tracked and Local Activity tools into sleek compact cards; hovering any card smoothly reveals a viewport-clamped floating detail popover with rounded CSS progress bars, stacked token breakdown bars, and per-model usage bars (click a card to pin).
-- **Quick-Pick Summary (`AI Status: Show Summary`)**: Keyboard-friendly summary menu with drill-down into quotas, tokens, models, and local data sources.
-- **Zero Native Binary Dependencies**: Bundled with `esbuild` (~45 KB) and reads SQLite databases safely via `sqlite3 -readonly -json`.
+- **Single Status Bar Item (Short Hover + Click to Open Dashboard)**: Displays one compact summary item (`AI (N)`, or `AI (N) · <Tool> <pct>` in `detailed` mode) that highlights with warning (`≥ 75%`) and critical (`≥ 90%`) backgrounds when a quota crosses your thresholds. Hovering opens a concise 1-row-per-AI tooltip with SVG progress bars, peak usage, and quick actions; clicking opens the Dashboard directly.
+- **Click-to-Detail Webview Dashboard (`AI Status: Open Dashboard`)**: Groups Quota-Tracked and Local Activity tools into compact cards. Click any card (or press `Enter` / `Space`) to expand its full-width inline detail panel with rounded CSS quota bars, stacked token breakdown bars, and per-model usage bars; click again, click **Close**, or press `Escape` to dismiss.
+- **Explorer Sidebar (`AI Status`)**: Flat list of detected AI tools in the Explorer view — hover any tool item to inspect its complete per-tool breakdown, quota bars, and model shares without expanding nested tree nodes, or click to open the Dashboard.
+- **Quick-Pick Summary (`AI Status: Show Summary`)**: Keyboard-friendly Command Palette menu with drill-down into quotas, tokens, models, and local data sources.
+- **Fast & Bounded Local Scanning**: Bundled with `esbuild` with zero native Node dependencies, and caps JSONL history scanning (preferring the most recently modified files) so 60-second background refreshes stay fast even on large local histories.
 
 ## Supported Local AI Tools & Metrics
 
@@ -18,17 +18,29 @@ No API keys, cloud polling, or native Node bindings are required — everything 
 | --- | --- | --- |
 | **Codex** | `~/.codex/state_5.sqlite`, `~/.codex/sessions/**/*.jsonl`, Orca readings fallback | 5h Session & Weekly rate-limit % with reset countdown, plan type, total threads, total tokens, per-model token/thread breakdown, latest session tokens |
 | **Claude Code** | `~/.claude/stats-cache.json`, `~/.claude/projects/*/*.jsonl`, Orca readings (if present) | Total tokens (input, output, cache read, cache creation), sessions, messages, tool calls, estimated cost, per-model breakdown |
-| **Antigravity** | `~/Library/Application Support/orca/orca-usage-readings.json`, `~/.gemini/antigravity/{conversations,brain}`, `~/.gemini/antigravity-cli` | Gemini 5h & Weekly quotas, 3rd-Party 5h & Weekly quotas with reset countdowns, local conversations & brain workspaces, tracked accounts |
+| **Antigravity** | `<AppSupport>/orca/orca-usage-readings.json`, `~/.gemini/antigravity/{conversations,brain}`, `~/.gemini/antigravity-cli` | Gemini 5h & Weekly quotas, 3rd-Party 5h & Weekly quotas with reset countdowns, local conversations & brain workspaces, tracked accounts |
 | **GitHub Copilot** | `~/.copilot/session-state/*/{workspace.yaml,events.jsonl}`, `~/.copilot/data.db`, Orca readings | Monthly Premium (AIC), Chat, & Completions quota %, total tokens (input/output/cached), sessions, messages, premium requests, API duration, per-model requests/tokens |
 | **Gemini CLI** | `~/.gemini/tmp/*/chats/session-*.{jsonl,json}`, `~/.gemini/settings.json` | Sessions, distinct projects, messages, token & per-model totals (when recorded), last active time |
-| **Orca** | `~/Library/Application Support/orca/{orca-stats.json,agent-session-domain.db,orca-usage-readings.json,orca-usage-worktree-history.json}` | Total agents spawned, total agent runtime, PRs created, active sessions, worktrees, tracked quota feeds |
+| **Orca** | `<AppSupport>/orca/{orca-stats.json,agent-session-domain.db,orca-usage-readings.json,orca-usage-worktree-history.json}` | Total agents spawned, total agent runtime, PRs created, active sessions, worktrees, tracked quota feeds |
 | **Cursor** | `~/.cursor/ai-tracking/ai-code-tracking.db`, `~/.cursor/projects/*` | Scored commits, AI vs. human attributed lines, conversation summaries, tracked projects |
-| **OpenCode** | `~/.local/share/opencode/opencode.db` | Sessions, messages, last active timestamp (supports both `session_v2`/`session_message` and legacy `session`/`message` schemas) |
+| **OpenCode** | `<XdgData>/opencode/opencode.db` | Sessions, messages, last active timestamp (supports both `session_v2`/`session_message` and legacy `session`/`message` schemas) |
+
+## Cross-Platform Notes & Requirements
+
+- **`sqlite3` CLI (`>= 3.33`)**: Required to read local SQLite databases in read-only JSON mode (`sqlite3 -readonly -json`) for **Codex** (`state_5.sqlite`), **Cursor** (`ai-code-tracking.db`), **OpenCode** (`opencode.db`), **Orca** (`agent-session-domain.db`), and **GitHub Copilot** (`data.db`).
+  - **macOS**: Pre-installed on modern macOS (`sqlite3 --version` should be `>= 3.33.0`).
+  - **Linux**: Install via your package manager (e.g., `sudo apt install sqlite3`, `sudo dnf install sqlite`, or `sudo pacman -S sqlite`).
+  - **Windows**: Install via `winget install SQLite.SQLite` (or `choco install sqlite`) and ensure `sqlite3.exe` is on `PATH`.
+  - **Graceful Fallback**: If `sqlite3` (`>= 3.33`) is missing or fails to start, AI Status continues reading all JSON/JSONL/YAML sources normally and surfaces a non-intrusive status note in the Status Bar hover tooltip, Explorer sidebar, and Dashboard indicating which SQLite-backed tools have partial metrics.
+- **Platform Data Paths**:
+  - `<AppSupport>`: `~/Library/Application Support` (macOS), `$XDG_CONFIG_HOME` or `~/.config` (Linux), `%APPDATA%` (Windows).
+  - `<XdgData>`: `$XDG_DATA_HOME` or `~/.local/share` (macOS/Linux), `%LOCALAPPDATA%` (Windows).
+  - Dot-directories (`~/.codex`, `~/.claude`, `~/.copilot`, `~/.gemini`, `~/.cursor`) are resolved relative to the current user's home directory on all platforms.
 
 ## Commands
 
-- `AI Status: Show Summary` (`aiStatus.showQuickPick`) — Triggered when clicking the status bar item.
-- `AI Status: Open Dashboard` (`aiStatus.openDashboard`) — Opens the interactive dashboard panel.
+- `AI Status: Open Dashboard` (`aiStatus.openDashboard`) — Triggered when clicking the status bar item or any Explorer sidebar tool item.
+- `AI Status: Show Summary` (`aiStatus.showQuickPick`) — Opens the Quick-Pick summary menu from the Command Palette.
 - `AI Status: Refresh Usage` (`aiStatus.refresh`) — Immediately rescans all enabled local AI tools.
 
 ## Configuration
@@ -36,7 +48,7 @@ No API keys, cloud polling, or native Node bindings are required — everything 
 | Setting | Default | Description |
 | --- | --- | --- |
 | `aiStatus.refreshIntervalSeconds` | `60` | Automatic background refresh interval in seconds (minimum `10`). |
-| `aiStatus.statusBarMode` | `"compact"` | `"compact"` shows top quota chips; `"detailed"` adds total token count. |
+| `aiStatus.statusBarMode` | `"compact"` | `"compact"` displays `AI (N)` (adding peak % on warning/critical); `"detailed"` also displays the highest-quota tool (e.g., `AI (3) · Agy 34%`) or total tokens inline. |
 | `aiStatus.enabledProviders` | All 8 providers | Subset of providers to inspect. |
 | `aiStatus.warningThresholdPercent` | `75` | Quota % threshold for warning highlight. |
 | `aiStatus.criticalThresholdPercent` | `90` | Quota % threshold for critical highlight. |
@@ -59,6 +71,13 @@ npm test
 
 # Run full verification (typecheck + build + tests)
 npm run check
+
+# Package VSIX
+npx --yes @vscode/vsce package
 ```
 
 To test interactively in VS Code, open this folder in VS Code and press `F5` (or run `code --extensionDevelopmentPath=.`) to launch an Extension Development Host window.
+
+## License
+
+[MIT](LICENSE)

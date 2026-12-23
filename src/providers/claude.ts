@@ -13,7 +13,8 @@ import {
   pickLatestIso,
   readJsonFile,
   readJsonLines,
-  safeStat,
+  resolveJsonlScanLimits,
+  selectRecentFiles,
 } from '../utils/fs.js';
 import { formatNumber, formatTokens } from '../utils/format.js';
 import { orcaReadingsToQuotaWindows } from '../utils/orcaReadings.js';
@@ -151,12 +152,16 @@ export const claudeProvider: UsageProvider = {
 
     if (jsonlFiles.length > 0) {
       dataSources.push('~/.claude/projects/*.jsonl');
-      for (const filePath of jsonlFiles) {
-        const stat = await safeStat(filePath);
-        if (stat && stat.mtimeMs <= cutoffMs) {
-          continue;
-        }
-        const lines = await readJsonLines<RawClaudeMessageLine>(filePath);
+      const limits = resolveJsonlScanLimits(ctx.scanLimits);
+      const selected = await selectRecentFiles(jsonlFiles, {
+        ...limits,
+        minMtimeMs: cutoffMs,
+      });
+
+      for (const { filePath } of selected.files) {
+        const lines = await readJsonLines<RawClaudeMessageLine>(filePath, {
+          maxBytes: limits.maxFileBytes,
+        });
         let sessionHasNewUsage = false;
         for (const line of lines) {
           const tsMs = line.timestamp ? Date.parse(line.timestamp) : NaN;

@@ -6,18 +6,138 @@ const execFileAsync = promisify(execFile);
 
 const SQLITE_TIMEOUT_MS = 4000;
 const SQLITE_MAX_BUFFER = 8 * 1024 * 1024;
+export const MIN_SQLITE_VERSION = '3.33.0';
 
-export async function querySqliteJson<T extends Record<string, unknown>>(
-  dbPath: string,
-  sql: string
-): Promise<T[]> {
-  if (!(await pathExists(dbPath))) {
-    return [];
+export interface SqliteVersion {
+  major: number;
+  minor: number;
+  patch: number;
+  raw: string;
+}
+
+export interface SqliteAvailability {
+  available: boolean;
+  version?: string;
+  reason?: string;
+}
+
+export type ExecFileLike = (
+  file: string,
+  args: readonly string[],
+  options: { timeout?: number; maxBuffer?: number }
+) => Promise<{ stdout: string; stderr?: string }>;
+
+export interface SqliteExecOptions {
+  execFileFn?: ExecFileLike;
+  binary?: string;
+  forceRefresh?: boolean;
+}
+
+export interface SqliteQueryResult<T> {
+  rows: T[];
+  spawnError?: string;
+}
+
+const defaultExecFile: ExecFileLike = async (file, args, options) => {
+  const result = await execFileAsync(file, [...args], options);
+  return {
+    stdout: String(result.stdout ?? ''),
+    stderr: String(result.stderr ?? ''),
+  };
+};
+
+let cachedAvailableStatus: SqliteAvailability | undefined;
+
+export function parseSqliteVersion(stdout: string): SqliteVersion | null {
+  const match = stdout.trim().match(/^(\d+)\.(\d+)\.(\d+)/);
+  if (!match) {
+    return null;
+  }
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = Number(match[3]);
+  if (!Number.isFinite(major) || !Number.isFinite(minor) || !Number.isFinite(patch)) {
+    return null;
+  }
+  return { major, minor, patch, raw: `${major}.${minor}.${patch}` };
+}
+
+export function isSqliteVersionSupported(version: SqliteVersion): boolean {
+  return version.major > 3 || (version.major === 3 && version.minor >= 33);
+}
+
+function describeSpawnError(err: unknown): string {
+  const code = (err as NodeJS.ErrnoException | undefined)?.code;
+  if (code === 'ENOENT') {
+    return `sqlite3 CLI (>= ${MIN_SQLITE_VERSION}) not found in PATH.`;
+  }
+  const detail = err instanceof Error ? err.message : String(err);
+  return `sqlite3 CLI failed to start (${code ?? detail}).`;
+}
+
+function isSpawnError(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | undefined)?.code;
+  return code === 'ENOENT' || code === 'EACCES' || code === 'EPERM';
+}
+
+export async function checkSqliteAvailability(
+  options: SqliteExecOptions = {}
+): Promise<SqliteAvailability> {
+  const isDefault = !options.execFileFn && (!options.binary || options.binary === 'sqlite3');
+  if (isDefault && !options.forceRefresh && cachedAvailableStatus?.available) {
+    return cachedAvailableStatus;
   }
 
+  const execFn = options.execFileFn ?? defaultExecFile;
+  const binary = options.binary ?? 'sqlite3';
+
   try {
-    const { stdout } = await execFileAsync(
-      'sqlite3',
+    const { stdout } = await execFn(binary, ['--version'], {
+      timeout: SQLITE_TIMEOUT_MS,
+      maxBuffer: 64 * 1024,
+    });
+    const parsed = parseSqliteVersion(stdout);
+    if (!parsed) {
+      return {
+        available: false,
+        reason: `Could not detect sqlite3 CLI version (requires >= ${MIN_SQLITE_VERSION}).`,
+      };
+    }
+    if (!isSqliteVersionSupported(parsed)) {
+      return {
+        available: false,
+        version: parsed.raw,
+        reason: `sqlite3 CLI v${parsed.raw} is older than ${MIN_SQLITE_VERSION} (required for -json).`,
+      };
+    }
+    const status: SqliteAvailability = { available: true, version: parsed.raw };
+    if (isDefault) {
+      cachedAvailableStatus = status;
+    }
+    return status;
+  } catch (err) {
+    return {
+      available: false,
+      reason: describeSpawnError(err),
+    };
+  }
+}
+
+export async function querySqliteJsonDetailed<T extends Record<string, unknown>>(
+  dbPath: string,
+  sql: string,
+  options: SqliteExecOptions = {}
+): Promise<SqliteQueryResult<T>> {
+  if (!(await pathExists(dbPath))) {
+    return { rows: [] };
+  }
+
+  const execFn = options.execFileFn ?? defaultExecFile;
+  const binary = options.binary ?? 'sqlite3';
+
+  try {
+    const { stdout } = await execFn(
+      binary,
       ['-readonly', '-json', '-cmd', '.timeout 1500', dbPath, sql],
       {
         timeout: SQLITE_TIMEOUT_MS,
@@ -26,11 +146,23 @@ export async function querySqliteJson<T extends Record<string, unknown>>(
     );
     const trimmed = stdout.trim();
     if (!trimmed) {
-      return [];
+      return { rows: [] };
     }
     const parsed = JSON.parse(trimmed);
-    return Array.isArray(parsed) ? (parsed as T[]) : [];
-  } catch {
-    return [];
+    return { rows: Array.isArray(parsed) ? (parsed as T[]) : [] };
+  } catch (err) {
+    if (isSpawnError(err)) {
+      return { rows: [], spawnError: describeSpawnError(err) };
+    }
+    return { rows: [] };
   }
+}
+
+export async function querySqliteJson<T extends Record<string, unknown>>(
+  dbPath: string,
+  sql: string,
+  options: SqliteExecOptions = {}
+): Promise<T[]> {
+  const { rows } = await querySqliteJsonDetailed<T>(dbPath, sql, options);
+  return rows;
 }

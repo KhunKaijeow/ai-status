@@ -71,4 +71,14 @@ describe('sidebarModel', () => {
     expect(md).toContain('`~/.codex/state_5.sqlite`');
     expect(md).toContain('command:aiStatus.openDashboard');
   });
+
+  it('includes a non-intrusive note in tool tooltip when a tool warning is present', () => {
+    const md = buildToolTooltipMarkdown(
+      { ...sampleTool, warning: 'SQLite metrics unavailable (sqlite3 >= 3.33 required)' },
+      config,
+      new Date('2026-12-23T10:30:00Z')
+    );
+    expect(md).toContain('Note:');
+    expect(md).toContain('sqlite3');
+  });
 });

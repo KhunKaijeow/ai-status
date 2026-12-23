@@ -105,6 +105,53 @@ describe('other local AI tool providers', () => {
     }
   });
 
+  it('geminiProvider caps session file scanning by count and size while preferring most recently modified files', async () => {
+    const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-gemini-caps-'));
+    try {
+      const chatsDir = path.join(tmpHome, '.gemini', 'tmp', 'proj-a', 'chats');
+      await fs.mkdir(chatsDir, { recursive: true });
+
+      const writeSess = async (name: string, tokens: number, mtimeOffsetSec: number, pad = '') => {
+        const filePath = path.join(chatsDir, name);
+        await fs.writeFile(
+          filePath,
+          JSON.stringify({
+            pad,
+            messages: [
+              {
+                id: 'm1',
+                type: 'gemini',
+                model: 'gemini-2.5-pro',
+                tokens: { input: tokens, output: 0, total: tokens },
+              },
+            ],
+          })
+        );
+        const ts = new Date('2026-12-23T09:00:00Z').getTime() / 1000 + mtimeOffsetSec;
+        await fs.utimes(filePath, ts, ts);
+      };
+
+      await writeSess('session-old.jsonl', 100, 0);
+      await writeSess('session-mid.jsonl', 200, 60);
+      await writeSess('session-new.jsonl', 300, 120);
+      await writeSess('session-huge.jsonl', 9999, 180, 'x'.repeat(2000));
+
+      const result = await geminiProvider.collect({
+        homeDir: tmpHome,
+        platform: 'darwin',
+        now: new Date('2026-12-23T10:30:00Z'),
+        querySqlite: async () => [],
+        orcaReadings: {},
+        scanLimits: { maxFiles: 2, maxFileBytes: 1024 },
+      });
+
+      expect(result.sessions).toBe(4);
+      expect(result.tokens?.totalTokens).toBe(500);
+    } finally {
+      await fs.rm(tmpHome, { recursive: true, force: true });
+    }
+  });
+
   it('orcaProvider reads orca-stats.json and active agent sessions', async () => {
     const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-orca-'));
     try {
@@ -229,6 +276,57 @@ describe('other local AI tool providers', () => {
       expect(snapshot.tools).toHaveLength(2);
       expect(snapshot.tools[0]).toMatchObject({ id: 'codex', status: 'error', error: 'boom' });
       expect(snapshot.tools[1]).toMatchObject({ id: 'claude', status: 'ok', sessions: 3 });
+    } finally {
+      await fs.rm(tmpHome, { recursive: true, force: true });
+    }
+  });
+
+  it('surfaces a non-intrusive warning when sqlite3 CLI is unavailable and a provider queries an existing DB', async () => {
+    const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-nosqlite-'));
+    try {
+      const dbDir = path.join(tmpHome, '.cursor', 'ai-tracking');
+      await fs.mkdir(dbDir, { recursive: true });
+      await fs.writeFile(path.join(dbDir, 'ai-code-tracking.db'), '');
+
+      const snapshot = await collectAllUsage({
+        homeDir: tmpHome,
+        platform: 'darwin',
+        enabledProviders: ['cursor', 'claude'],
+        checkSqlite: async () => ({
+          available: false,
+          reason: 'sqlite3 CLI (>= 3.33) not found in PATH.',
+        }),
+      });
+
+      const cursorTool = snapshot.tools.find((t) => t.id === 'cursor');
+      expect(cursorTool?.detected).toBe(true);
+      expect(cursorTool?.status).not.toBe('error');
+      expect(cursorTool?.warning).toContain('sqlite3');
+      expect(snapshot.warnings).toHaveLength(1);
+      expect(snapshot.warnings?.[0]).toContain('Cursor');
+      expect(snapshot.warnings?.[0]).toContain('3.33');
+    } finally {
+      await fs.rm(tmpHome, { recursive: true, force: true });
+    }
+  });
+
+  it('does not emit sqlite3 warnings when no provider needs to read a local SQLite database', async () => {
+    const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-nosqlite-unused-'));
+    try {
+      await fs.mkdir(path.join(tmpHome, '.claude'), { recursive: true });
+
+      const snapshot = await collectAllUsage({
+        homeDir: tmpHome,
+        platform: 'darwin',
+        enabledProviders: ['claude'],
+        checkSqlite: async () => ({
+          available: false,
+          reason: 'sqlite3 CLI (>= 3.33) not found in PATH.',
+        }),
+      });
+
+      expect(snapshot.warnings).toBeUndefined();
+      expect(snapshot.tools[0].warning).toBeUndefined();
     } finally {
       await fs.rm(tmpHome, { recursive: true, force: true });
     }

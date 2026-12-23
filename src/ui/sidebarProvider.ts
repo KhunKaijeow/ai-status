@@ -8,7 +8,8 @@ import {
 
 type NodeKind =
   | { kind: 'tool'; tool: ToolUsage }
-  | { kind: 'status'; label: string; icon: string };
+  | { kind: 'status'; label: string; icon: string }
+  | { kind: 'notice'; label: string; tooltip: string };
 
 const DEFAULT_CONFIG: ExtensionConfig = {
   refreshIntervalSeconds: 60,
@@ -56,6 +57,13 @@ export class AiStatusTreeProvider implements vscode.TreeDataProvider<NodeKind> {
       statusItem.iconPath = new vscode.ThemeIcon(element.icon);
       return statusItem;
     }
+    if (element.kind === 'notice') {
+      const noticeItem = new vscode.TreeItem(element.label, vscode.TreeItemCollapsibleState.None);
+      noticeItem.iconPath = new vscode.ThemeIcon('info', new vscode.ThemeColor('charts.orange'));
+      noticeItem.description = 'Partial stats';
+      noticeItem.tooltip = element.tooltip;
+      return noticeItem;
+    }
 
     const { tool } = element;
     // Flat hover-first items: hovering immediately shows full details without expanding nodes.
@@ -102,7 +110,15 @@ export class AiStatusTreeProvider implements vscode.TreeDataProvider<NodeKind> {
       return [{ kind: 'status', label: 'No local AI tools detected', icon: 'info' }];
     }
 
-    return tools.map((tool) => ({ kind: 'tool', tool }));
+    const items: NodeKind[] = tools.map((tool) => ({ kind: 'tool', tool }));
+    if (this.snapshot.warnings && this.snapshot.warnings.length > 0) {
+      items.push({
+        kind: 'notice',
+        label: 'SQLite CLI notice',
+        tooltip: this.snapshot.warnings.join('\n'),
+      });
+    }
+    return items;
   }
 
   dispose(): void {

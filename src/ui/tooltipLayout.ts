@@ -160,9 +160,15 @@ export function renderSummaryTooltipMarkdown(
     .join('');
 
   const footer = `${ACTION_FOOTER} &nbsp;${muted('· Click item for Dashboard')}`;
-  return [header, `<table>${tableHeader}<tbody>${rows}</tbody></table>`, footer].join(
-    '\n\n---\n\n'
-  );
+  const blocks = [header, `<table>${tableHeader}<tbody>${rows}</tbody></table>`];
+  if (snapshot.warnings && snapshot.warnings.length > 0) {
+    const warningLines = snapshot.warnings
+      .map((warning) => `${renderColoredText('Note:', '#d29922', true)}&nbsp;${muted(warning)}`)
+      .join('<br/>');
+    blocks.push(warningLines);
+  }
+  blocks.push(footer);
+  return blocks.join('\n\n---\n\n');
 }
 
 export function renderToolTooltipMarkdown(
@@ -277,6 +283,10 @@ export function renderToolTooltipMarkdown(
   if (tool.dataSources.length > 0) {
     const formatted = tool.dataSources.map((src) => formatInlineCode(src)).join(', ');
     blocks.push(`${muted('Sources:')} ${formatted}`);
+  }
+
+  if (tool.warning) {
+    blocks.push(`${renderColoredText('Note:', '#d29922', true)} ${muted(tool.warning)}`);
   }
 
   if (tool.error) {

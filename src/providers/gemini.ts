@@ -13,7 +13,8 @@ import {
   pickLatestIso,
   readJsonFile,
   readJsonLines,
-  safeStat,
+  resolveJsonlScanLimits,
+  selectRecentFiles,
 } from '../utils/fs.js';
 import { formatNumber, formatTokens } from '../utils/format.js';
 
@@ -101,15 +102,23 @@ export const geminiProvider: UsageProvider = {
       if (projectKey) {
         projects.add(projectKey);
       }
+    }
 
-      const st = await safeStat(filePath);
-      if (st) {
-        lastActiveAt = pickLatestIso([lastActiveAt, new Date(st.mtimeMs).toISOString()]);
-      }
+    const limits = resolveJsonlScanLimits(ctx.scanLimits);
+    const selectedFiles = await selectRecentFiles(sessionFiles, limits);
+    if (selectedFiles.latestMtimeMs !== undefined) {
+      lastActiveAt = pickLatestIso([
+        lastActiveAt,
+        new Date(selectedFiles.latestMtimeMs).toISOString(),
+      ]);
+    }
 
+    for (const { filePath } of selectedFiles.files) {
       let finalMessages: GeminiMessage[] = [];
       if (filePath.endsWith('.jsonl')) {
-        const lines = await readJsonLines<Record<string, unknown>>(filePath);
+        const lines = await readJsonLines<Record<string, unknown>>(filePath, {
+          maxBytes: limits.maxFileBytes,
+        });
         for (const line of lines) {
           if (typeof line.lastUpdated === 'string') {
             lastActiveAt = pickLatestIso([lastActiveAt, line.lastUpdated]);
@@ -127,7 +136,9 @@ export const geminiProvider: UsageProvider = {
           }
         }
       } else {
-        const doc = await readJsonFile<Record<string, unknown>>(filePath);
+        const doc = await readJsonFile<Record<string, unknown>>(filePath, {
+          maxBytes: limits.maxFileBytes,
+        });
         if (doc) {
           if (typeof doc.lastUpdated === 'string') {
             lastActiveAt = pickLatestIso([lastActiveAt, doc.lastUpdated]);

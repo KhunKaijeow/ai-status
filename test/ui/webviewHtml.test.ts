@@ -83,4 +83,35 @@ describe('renderDashboardHtml', () => {
     // Hidden because showUndetectedProviders is false
     expect(html).not.toContain('Claude Code');
   });
+
+  it('renders non-intrusive notice banner and per-tool notice box when sqlite3 warnings are present', () => {
+    const snapshot: UsageSnapshot = {
+      collectedAt: '2026-12-23T10:30:00Z',
+      warnings: ['SQLite metrics unavailable for Codex: sqlite3 CLI (>= 3.33) not found in PATH.'],
+      tools: [
+        {
+          id: 'codex',
+          name: 'Codex',
+          detected: true,
+          status: 'idle',
+          summary: 'Installed (no usage yet)',
+          quotas: [],
+          models: [],
+          extraMetrics: [],
+          dataSources: ['~/.codex/state_5.sqlite'],
+          warning: 'SQLite metrics unavailable (sqlite3 >= 3.33 required)',
+        },
+      ],
+    };
+
+    const html = renderDashboardHtml(snapshot, config, {
+      nonce: 'nonce-warn',
+      now: new Date('2026-12-23T10:30:00Z'),
+    });
+
+    expect(html).toContain('notice-banner');
+    expect(html).toContain('sqlite3 CLI (&gt;= 3.33) not found in PATH.');
+    expect(html).toContain('notice-box');
+    expect(html).toContain('sqlite3 &gt;= 3.33 required');
+  });
 });

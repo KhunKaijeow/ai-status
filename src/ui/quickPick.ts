@@ -158,6 +158,14 @@ export async function showUsageQuickPick(
     },
   ];
 
+  if (snapshot.warnings && snapshot.warnings.length > 0) {
+    items.push({
+      label: '$(info) SQLite Notice',
+      description: 'Partial stats',
+      detail: snapshot.warnings.join(' '),
+    });
+  }
+
   if (quotaTools.length > 0) {
     items.push({
       label: `Quota-Tracked AI Tools (${quotaTools.length})`,

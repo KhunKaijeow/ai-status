@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createSvgProgressBarDataUri,
   escapeHtml,
+  formatInlineCode,
   pickQuotaBarColor,
   renderColoredText,
   renderSvgBarImgTag,
@@ -50,10 +51,22 @@ describe('svgBar utils', () => {
 
     const muted = renderColoredText('in 4h', 'var(--vscode-descriptionForeground)');
     expect(muted).toBe('<span style="color:var(--vscode-descriptionForeground);">in 4h</span>');
-    expect(escapeHtml('a < b & "c" > d')).toBe('a &lt; b &amp; &quot;c&quot; &gt; d');
+    expect(escapeHtml(`a < b & "c" > 'd'`)).toBe('a &lt; b &amp; &quot;c&quot; &gt; &#39;d&#39;');
 
     const img = renderSvgBarImgTag(40, { width: 88, height: 10, color: '#3fb950' });
     expect(img).toContain('width="88" height="10"');
     expect(img).not.toContain('style=');
+  });
+
+  it('hardens formatInlineCode with CommonMark multi-backtick fencing and control-char neutralization', () => {
+    expect(formatInlineCode('~/.codex/state_5.sqlite')).toBe('`~/.codex/state_5.sqlite`');
+    expect(formatInlineCode('foo`bar')).toBe('``foo`bar``');
+    expect(formatInlineCode('`wrapped`')).toBe('`` `wrapped` ``');
+    expect(formatInlineCode('a``b')).toBe('```a``b```');
+    expect(formatInlineCode('line1\n[evil](command:aiStatus.refresh)\r\nline2')).toBe(
+      '`line1 [evil](command:aiStatus.refresh) line2`'
+    );
+    expect(formatInlineCode(' leading ')).toBe('`  leading  `');
+    expect(formatInlineCode('')).toBe('');
   });
 });

@@ -13,7 +13,9 @@ import {
   pathExists,
   pickLatestIso,
   readJsonLines,
+  resolveJsonlScanLimits,
   safeStat,
+  selectRecentFiles,
 } from '../utils/fs.js';
 import { formatDurationMs, formatNumber, formatPercent, formatTokens } from '../utils/format.js';
 import { orcaReadingsToQuotaWindows } from '../utils/orcaReadings.js';
@@ -96,18 +98,45 @@ export const copilotProvider: UsageProvider = {
       { input: number; output: number; cached: number; requests: number }
     >();
 
-    for (const dirName of sessionDirs) {
-      const dirPath = path.join(sessionStateDir, dirName);
-      const st = await safeStat(dirPath);
-      if (!st || !st.isDirectory) {
-        continue;
+    const limits = resolveJsonlScanLimits(ctx.scanLimits);
+    const validSessionDirs: Array<{ dirPath: string; mtimeMs: number }> = [];
+    const candidateEventFiles: string[] = [];
+
+    for (let i = 0; i < sessionDirs.length; i += 32) {
+      const batch = sessionDirs.slice(i, i + 32);
+      const checked = await Promise.all(
+        batch.map(async (dirName) => {
+          const dirPath = path.join(sessionStateDir, dirName);
+          const st = await safeStat(dirPath);
+          return st && st.isDirectory ? { dirPath, mtimeMs: st.mtimeMs } : null;
+        })
+      );
+      for (const item of checked) {
+        if (item) {
+          validSessionDirs.push(item);
+          lastActiveAt = pickLatestIso([lastActiveAt, new Date(item.mtimeMs).toISOString()]);
+          candidateEventFiles.push(path.join(item.dirPath, 'events.jsonl'));
+        }
       }
+    }
 
-      const yamlUpdated = await extractWorkspaceUpdatedAt(path.join(dirPath, 'workspace.yaml'));
-      lastActiveAt = pickLatestIso([lastActiveAt, yamlUpdated, new Date(st.mtimeMs).toISOString()]);
+    const recentSessionsByDir = [...validSessionDirs]
+      .sort((a, b) => b.mtimeMs - a.mtimeMs)
+      .slice(0, limits.maxFiles);
+    for (const sess of recentSessionsByDir) {
+      const yamlUpdated = await extractWorkspaceUpdatedAt(path.join(sess.dirPath, 'workspace.yaml'));
+      lastActiveAt = pickLatestIso([lastActiveAt, yamlUpdated]);
+    }
 
-      const eventsPath = path.join(dirPath, 'events.jsonl');
-      const events = await readJsonLines<RawCopilotEvent>(eventsPath);
+    const selectedEvents = await selectRecentFiles(candidateEventFiles, limits);
+    if (selectedEvents.latestMtimeMs !== undefined) {
+      lastActiveAt = pickLatestIso([lastActiveAt, new Date(selectedEvents.latestMtimeMs).toISOString()]);
+    }
+
+    for (const { filePath: eventsPath } of selectedEvents.files) {
+      const events = await readJsonLines<RawCopilotEvent>(eventsPath, {
+        maxBytes: limits.maxFileBytes,
+      });
       if (events.length === 0) {
         continue;
       }

@@ -1,5 +1,44 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
+import type { JsonlScanLimits } from '../types.js';
+
+export interface FileStatInfo {
+  mtimeMs: number;
+  size: number;
+  isDirectory: boolean;
+}
+
+export interface SelectedFileEntry {
+  filePath: string;
+  stat: FileStatInfo;
+}
+
+export interface RecentFilesSelection {
+  files: SelectedFileEntry[];
+  totalBytes: number;
+  latestMtimeMs?: number;
+  skippedOversized: number;
+  skippedByCount: number;
+  skippedByTotalBytes: number;
+}
+
+export const DEFAULT_JSONL_SCAN_LIMITS: Readonly<Required<JsonlScanLimits>> = {
+  maxFiles: 100,
+  maxFileBytes: 5 * 1024 * 1024,
+  maxTotalBytes: 32 * 1024 * 1024,
+};
+
+const STAT_CONCURRENCY_BATCH = 32;
+
+export function resolveJsonlScanLimits(
+  overrides?: Partial<JsonlScanLimits>
+): Required<JsonlScanLimits> {
+  return {
+    maxFiles: Math.max(1, overrides?.maxFiles ?? DEFAULT_JSONL_SCAN_LIMITS.maxFiles),
+    maxFileBytes: Math.max(1, overrides?.maxFileBytes ?? DEFAULT_JSONL_SCAN_LIMITS.maxFileBytes),
+    maxTotalBytes: Math.max(1, overrides?.maxTotalBytes ?? DEFAULT_JSONL_SCAN_LIMITS.maxTotalBytes),
+  };
+}
 
 export async function pathExists(targetPath: string): Promise<boolean> {
   try {
@@ -10,8 +49,17 @@ export async function pathExists(targetPath: string): Promise<boolean> {
   }
 }
 
-export async function readJsonFile<T = unknown>(filePath: string): Promise<T | null> {
+export async function readJsonFile<T = unknown>(
+  filePath: string,
+  options?: { maxBytes?: number }
+): Promise<T | null> {
   try {
+    if (options?.maxBytes !== undefined) {
+      const st = await safeStat(filePath);
+      if (!st || st.isDirectory || st.size > options.maxBytes) {
+        return null;
+      }
+    }
     const raw = await fs.readFile(filePath, 'utf8');
     return JSON.parse(raw) as T;
   } catch {
@@ -19,8 +67,17 @@ export async function readJsonFile<T = unknown>(filePath: string): Promise<T | n
   }
 }
 
-export async function readJsonLines<T = Record<string, unknown>>(filePath: string): Promise<T[]> {
+export async function readJsonLines<T = Record<string, unknown>>(
+  filePath: string,
+  options?: { maxBytes?: number }
+): Promise<T[]> {
   try {
+    if (options?.maxBytes !== undefined) {
+      const st = await safeStat(filePath);
+      if (!st || st.isDirectory || st.size > options.maxBytes) {
+        return [];
+      }
+    }
     const raw = await fs.readFile(filePath, 'utf8');
     const results: T[] = [];
     for (const line of raw.split('\n')) {
@@ -40,7 +97,7 @@ export async function readJsonLines<T = Record<string, unknown>>(filePath: strin
   }
 }
 
-export async function safeStat(targetPath: string): Promise<{ mtimeMs: number; size: number; isDirectory: boolean } | null> {
+export async function safeStat(targetPath: string): Promise<FileStatInfo | null> {
   try {
     const stat = await fs.stat(targetPath);
     return {
@@ -51,6 +108,78 @@ export async function safeStat(targetPath: string): Promise<{ mtimeMs: number; s
   } catch {
     return null;
   }
+}
+
+export async function selectRecentFiles(
+  filePaths: readonly string[],
+  options: {
+    maxFiles: number;
+    maxFileBytes: number;
+    maxTotalBytes?: number;
+    minMtimeMs?: number;
+  }
+): Promise<RecentFilesSelection> {
+  const candidates: SelectedFileEntry[] = [];
+  let latestMtimeMs: number | undefined;
+
+  for (let i = 0; i < filePaths.length; i += STAT_CONCURRENCY_BATCH) {
+    const batch = filePaths.slice(i, i + STAT_CONCURRENCY_BATCH);
+    const stats = await Promise.all(
+      batch.map(async (filePath) => ({
+        filePath,
+        stat: await safeStat(filePath),
+      }))
+    );
+    for (const entry of stats) {
+      if (!entry.stat || entry.stat.isDirectory) {
+        continue;
+      }
+      if (latestMtimeMs === undefined || entry.stat.mtimeMs > latestMtimeMs) {
+        latestMtimeMs = entry.stat.mtimeMs;
+      }
+      if (options.minMtimeMs !== undefined && entry.stat.mtimeMs <= options.minMtimeMs) {
+        continue;
+      }
+      candidates.push({ filePath: entry.filePath, stat: entry.stat });
+    }
+  }
+
+  candidates.sort((a, b) => {
+    const diff = b.stat.mtimeMs - a.stat.mtimeMs;
+    return diff !== 0 ? diff : b.filePath.localeCompare(a.filePath);
+  });
+
+  const files: SelectedFileEntry[] = [];
+  let totalBytes = 0;
+  let skippedOversized = 0;
+  let skippedByCount = 0;
+  let skippedByTotalBytes = 0;
+
+  for (const entry of candidates) {
+    if (entry.stat.size > options.maxFileBytes) {
+      skippedOversized += 1;
+      continue;
+    }
+    if (files.length >= options.maxFiles) {
+      skippedByCount += 1;
+      continue;
+    }
+    if (options.maxTotalBytes !== undefined && totalBytes + entry.stat.size > options.maxTotalBytes) {
+      skippedByTotalBytes += 1;
+      continue;
+    }
+    files.push(entry);
+    totalBytes += entry.stat.size;
+  }
+
+  return {
+    files,
+    totalBytes,
+    latestMtimeMs,
+    skippedOversized,
+    skippedByCount,
+    skippedByTotalBytes,
+  };
 }
 
 export async function listDirEntries(dirPath: string): Promise<string[]> {

@@ -6,20 +6,12 @@ import {
   formatRelativeTime,
   formatTokens,
 } from '../utils/format.js';
+import { escapeHtml } from '../utils/svgBar.js';
 import { DASHBOARD_CSS } from './webviewStyles.js';
 
 export interface RenderDashboardOptions {
   nonce: string;
   now?: Date;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 function quotaSeverityClass(percent: number, config: ExtensionConfig): string {
@@ -158,6 +150,10 @@ function renderDetailView(tool: ToolUsage, config: ExtensionConfig, now: Date): 
         </div>`
       : '';
 
+  const warningHtml = tool.warning
+    ? `<div class="notice-box">${escapeHtml(tool.warning)}</div>`
+    : '';
+
   const errorHtml = tool.error
     ? `<div class="error-box">${escapeHtml(tool.error)}</div>`
     : '';
@@ -172,7 +168,7 @@ function renderDetailView(tool: ToolUsage, config: ExtensionConfig, now: Date): 
     .join('');
 
   const fallbackSummary =
-    !bodyCols && !errorHtml
+    !bodyCols && !errorHtml && !warningHtml
       ? `<p class="compact-metric">${escapeHtml(tool.summary)}</p>`
       : '';
 
@@ -194,6 +190,7 @@ function renderDetailView(tool: ToolUsage, config: ExtensionConfig, now: Date): 
         <button class="detail-close-btn" type="button" data-close-detail="true" aria-label="Close details">Close ✕</button>
       </div>
     </div>
+    ${warningHtml}
     ${errorHtml}
     ${bodyCols ? `<div class="detail-body">${bodyCols}</div>` : ''}
     ${fallbackSummary}
@@ -283,6 +280,13 @@ export function renderDashboardHtml(
   const quotaTracked = visibleTools.filter((t) => t.quotas.length > 0);
   const activityOnly = visibleTools.filter((t) => t.quotas.length === 0);
 
+  const noticesHtml =
+    snapshot.warnings && snapshot.warnings.length > 0
+      ? `<section class="notice-banner" role="status">${snapshot.warnings
+          .map((w) => `<div class="notice-banner-item">${escapeHtml(w)}</div>`)
+          .join('')}</section>`
+      : '';
+
   const bodyHtml =
     visibleTools.length > 0
       ? [
@@ -317,6 +321,8 @@ export function renderDashboardHtml(
   </section>
 
   <section id="detailPanel" class="detail-panel" aria-live="polite" hidden></section>
+
+  ${noticesHtml}
 
   <main>${bodyHtml}</main>
 

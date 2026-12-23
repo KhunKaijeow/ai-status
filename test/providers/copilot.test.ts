@@ -89,4 +89,53 @@ describe('copilotProvider', () => {
       await fs.rm(tmpHome, { recursive: true, force: true });
     }
   });
+
+  it('caps events.jsonl scanning by file count and file size while preferring most recently modified sessions', async () => {
+    const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-copilot-caps-'));
+    try {
+      const stateDir = path.join(tmpHome, '.copilot', 'session-state');
+      const makeSession = async (name: string, tokens: number, mtimeOffsetSec: number, pad = '') => {
+        const dir = path.join(stateDir, name);
+        await fs.mkdir(dir, { recursive: true });
+        const eventsPath = path.join(dir, 'events.jsonl');
+        await fs.writeFile(
+          eventsPath,
+          JSON.stringify({
+            type: 'session.shutdown',
+            timestamp: '2026-12-23T09:00:00.000Z',
+            pad,
+            data: {
+              tokenDetails: {
+                input: { tokenCount: tokens },
+                output: { tokenCount: 0 },
+              },
+            },
+          })
+        );
+        const ts = new Date('2026-12-23T09:00:00Z').getTime() / 1000 + mtimeOffsetSec;
+        await fs.utimes(eventsPath, ts, ts);
+        await fs.utimes(dir, ts, ts);
+      };
+
+      await makeSession('sess-old', 100, 0);
+      await makeSession('sess-mid', 200, 60);
+      await makeSession('sess-new', 300, 120);
+      await makeSession('sess-huge', 9999, 180, 'x'.repeat(2000));
+
+      const result = await copilotProvider.collect({
+        homeDir: tmpHome,
+        platform: 'darwin',
+        now: new Date('2026-12-23T10:30:00Z'),
+        querySqlite: async () => [],
+        orcaReadings: {},
+        scanLimits: { maxFiles: 2, maxFileBytes: 1024 },
+      });
+
+      // Total sessions still reflects all 4 directories, while tokens come from top 2 valid recent files (mid + new = 500)
+      expect(result.sessions).toBe(4);
+      expect(result.tokens?.totalTokens).toBe(500);
+    } finally {
+      await fs.rm(tmpHome, { recursive: true, force: true });
+    }
+  });
 });

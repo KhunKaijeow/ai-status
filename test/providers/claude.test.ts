@@ -84,4 +84,49 @@ describe('claudeProvider', () => {
       await fs.rm(tmpHome, { recursive: true, force: true });
     }
   });
+
+  it('caps JSONL scanning by file count and file size while preferring most recently modified files', async () => {
+    const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-claude-caps-'));
+    try {
+      const projDir = path.join(tmpHome, '.claude', 'projects', '-Users-test-app');
+      await fs.mkdir(projDir, { recursive: true });
+
+      const makeLine = (tokens: number, extra = '') =>
+        JSON.stringify({
+          timestamp: '2026-12-23T09:00:00.000Z',
+          extra,
+          message: {
+            model: 'claude-sonnet-4-6',
+            usage: { input_tokens: tokens, output_tokens: 0 },
+          },
+        });
+
+      const oldFile = path.join(projDir, 'old.jsonl');
+      const midFile = path.join(projDir, 'mid.jsonl');
+      const newFile = path.join(projDir, 'new.jsonl');
+      const hugeFile = path.join(projDir, 'huge.jsonl');
+
+      await fs.writeFile(oldFile, makeLine(100));
+      await fs.writeFile(midFile, makeLine(200));
+      await fs.writeFile(newFile, makeLine(300));
+      await fs.writeFile(hugeFile, makeLine(9999, 'x'.repeat(2000)));
+
+      const base = new Date('2026-12-23T09:00:00Z').getTime() / 1000;
+      await fs.utimes(oldFile, base, base);
+      await fs.utimes(midFile, base + 60, base + 60);
+      await fs.utimes(newFile, base + 120, base + 120);
+      await fs.utimes(hugeFile, base + 180, base + 180);
+
+      const result = await claudeProvider.collect({
+        ...makeContext(tmpHome),
+        scanLimits: { maxFiles: 2, maxFileBytes: 1024 },
+      });
+
+      // hugeFile is skipped for exceeding maxFileBytes; oldFile is skipped by maxFiles=2 -> mid(200) + new(300) = 500
+      expect(result.tokens?.totalTokens).toBe(500);
+      expect(result.sessions).toBe(2);
+    } finally {
+      await fs.rm(tmpHome, { recursive: true, force: true });
+    }
+  });
 });

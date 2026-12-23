@@ -71,12 +71,14 @@ export interface ToolUsage {
   extraMetrics: ExtraMetric[];
   lastActiveAt?: string;
   dataSources: string[];
+  warning?: string;
   error?: string;
 }
 
 export interface UsageSnapshot {
   collectedAt: string;
   tools: ToolUsage[];
+  warnings?: string[];
 }
 
 export interface OrcaReadingPoint {
@@ -96,12 +98,19 @@ export type SqliteQueryFn = <T extends Record<string, unknown>>(
   sql: string
 ) => Promise<T[]>;
 
+export interface JsonlScanLimits {
+  maxFiles: number;
+  maxFileBytes: number;
+  maxTotalBytes?: number;
+}
+
 export interface ProviderContext {
   homeDir: string;
   platform: NodeJS.Platform;
   now: Date;
   querySqlite: SqliteQueryFn;
   orcaReadings: OrcaReadingsMap;
+  scanLimits?: Partial<JsonlScanLimits>;
 }
 
 export interface UsageProvider {

@@ -72,7 +72,8 @@ export function escapeHtml(value: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function renderColoredText(
@@ -93,5 +94,23 @@ export function escapeMarkdownInline(value: string): string {
 }
 
 export function formatInlineCode(value: string): string {
-  return `\`${value.replace(/`/g, '')}\``;
+  const sanitized = value
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[\u0000-\u001f\u007f]/g, '');
+  if (!sanitized) {
+    return '';
+  }
+
+  let maxBackticks = 0;
+  for (const match of sanitized.matchAll(/`+/g)) {
+    if (match[0].length > maxBackticks) {
+      maxBackticks = match[0].length;
+    }
+  }
+  const fence = '`'.repeat(maxBackticks + 1);
+  const needsPadding =
+    sanitized.startsWith('`') ||
+    sanitized.endsWith('`') ||
+    (sanitized.startsWith(' ') && sanitized.endsWith(' ') && sanitized.trim().length > 0);
+  return needsPadding ? `${fence} ${sanitized} ${fence}` : `${fence}${sanitized}${fence}`;
 }

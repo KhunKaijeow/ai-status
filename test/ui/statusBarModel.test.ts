@@ -161,4 +161,15 @@ describe('buildStatusBarItem / buildStatusBarItems', () => {
     expect(items[0].ariaLabel).toContain('No supported local AI tools');
     expect(items[0].severity).toBe('normal');
   });
+
+  it('surfaces snapshot warnings non-intrusively in the hover tooltip without escalating status bar severity', () => {
+    const snap = makeSnapshot({
+      warnings: ['SQLite metrics unavailable for Codex: sqlite3 CLI (>= 3.33) not found in PATH.'],
+    });
+    const item = buildStatusBarItem(snap, baseConfig, new Date('2026-12-23T10:30:00Z'));
+
+    expect(item.severity).toBe('normal');
+    expect(item.text).toBe('$(dashboard) AI (3)');
+    expect(item.tooltipMarkdown).toContain('sqlite3 CLI (&gt;= 3.33)');
+  });
 });

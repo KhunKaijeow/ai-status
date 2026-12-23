@@ -263,6 +263,31 @@ export const DASHBOARD_CSS = `
     .model-val { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .model-bar-track { height: 5px; border-radius: 999px; background: rgba(128,128,128,0.2); overflow: hidden; }
     .model-bar-fill { height: 100%; border-radius: 999px; background: var(--accent); }
+    .notice-banner {
+      background: rgba(210, 153, 34, 0.1);
+      border: 1px solid rgba(210, 153, 34, 0.4);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-bottom: 18px;
+      color: var(--fg);
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .notice-banner-item::before {
+      content: 'Note: ';
+      color: var(--warn);
+      font-weight: 600;
+    }
+    .notice-box {
+      background: rgba(210, 153, 34, 0.1);
+      border: 1px solid rgba(210, 153, 34, 0.4);
+      border-radius: 6px;
+      padding: 6px 8px;
+      color: var(--fg);
+      font-size: 12px;
+    }
     .error-box { background: rgba(248,81,73,0.12); border: 1px solid var(--crit); border-radius: 6px; padding: 6px 8px; color: var(--crit); font-size: 12px; }
     .card-foot { padding-top: 8px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; word-break: break-word; }
     .empty { padding: 32px; text-align: center; color: var(--muted); border: 1px dashed var(--border); border-radius: 8px; }
