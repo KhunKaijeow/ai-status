@@ -1,0 +1,157 @@
+{
+  "name": "ai-status",
+  "displayName": "AI Status",
+  "description": "Monitor local usage, token consumption, sessions, and rate-limit quotas for AI tools on your machine.",
+  "version": "0.1.0",
+  "publisher": "ai-status",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Visualization"
+  ],
+  "keywords": [
+    "ai",
+    "usage",
+    "status-bar",
+    "codex",
+    "claude",
+    "copilot",
+    "gemini",
+    "antigravity",
+    "orca",
+    "cursor",
+    "opencode"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "aiStatus.showQuickPick",
+        "title": "Show Summary",
+        "category": "AI Status"
+      },
+      {
+        "command": "aiStatus.openDashboard",
+        "title": "Open Dashboard",
+        "category": "AI Status",
+        "icon": "$(graph)"
+      },
+      {
+        "command": "aiStatus.refresh",
+        "title": "Refresh Usage",
+        "category": "AI Status",
+        "icon": "$(refresh)"
+      }
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "aiStatusView",
+          "name": "AI Status"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "aiStatus.openDashboard",
+          "when": "view == aiStatusView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "aiStatus.refresh",
+          "when": "view == aiStatusView",
+          "group": "navigation@2"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "AI Status",
+      "properties": {
+        "aiStatus.refreshIntervalSeconds": {
+          "type": "number",
+          "default": 60,
+          "minimum": 10,
+          "maximum": 3600,
+          "description": "How often (in seconds) to automatically refresh local AI tool usage."
+        },
+        "aiStatus.statusBarMode": {
+          "type": "string",
+          "enum": [
+            "compact",
+            "detailed"
+          ],
+          "default": "compact",
+          "description": "Controls how much quota/usage summary is shown directly in the status bar."
+        },
+        "aiStatus.enabledProviders": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "codex",
+              "claude",
+              "antigravity",
+              "copilot",
+              "gemini",
+              "orca",
+              "cursor",
+              "opencode"
+            ]
+          },
+          "default": [
+            "codex",
+            "claude",
+            "antigravity",
+            "copilot",
+            "gemini",
+            "orca",
+            "cursor",
+            "opencode"
+          ],
+          "description": "Local AI tool providers to inspect."
+        },
+        "aiStatus.warningThresholdPercent": {
+          "type": "number",
+          "default": 75,
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Quota percentage at which the status bar highlights with a warning background."
+        },
+        "aiStatus.criticalThresholdPercent": {
+          "type": "number",
+          "default": 90,
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Quota percentage at which the status bar highlights with an error background."
+        },
+        "aiStatus.showUndetectedProviders": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show providers that were not detected on this machine in the dashboard and sidebar."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm run build && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.85.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.0"
+  }
+}
