@@ -98,11 +98,14 @@ export const DASHBOARD_CSS = `
       transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
     }
     .card-compact:hover,
-    .card-compact:focus-visible,
-    .card-compact.pinned {
+    .card-compact:focus-visible {
       border-color: var(--accent);
-      box-shadow: 0 6px 18px rgba(0,0,0,0.2);
-      transform: translateY(-2px);
+      box-shadow: 0 4px 14px rgba(0,0,0,0.18);
+      transform: translateY(-1px);
+    }
+    .card-compact.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent), 0 6px 18px rgba(0,0,0,0.22);
     }
     .card-warn { border-top-color: var(--warn); }
     .card-crit { border-top-color: var(--crit); }
@@ -139,44 +142,66 @@ export const DASHBOARD_CSS = `
       border-top: 1px solid var(--border);
       margin-top: auto;
     }
-    .hover-hint { opacity: 0.78; font-style: italic; }
-    .hover-popover {
-      position: fixed;
-      top: 0;
-      left: 0;
-      z-index: 100;
-      width: min(380px, calc(100vw - 24px));
-      max-height: calc(100vh - 24px);
-      overflow-y: auto;
-      background: var(--hover-bg);
-      color: var(--hover-fg);
-      border: 1px solid var(--hover-border);
-      border-radius: 10px;
-      padding: 14px 16px;
-      box-shadow: 0 12px 32px rgba(0,0,0,0.38);
-      opacity: 0;
-      visibility: hidden;
-      pointer-events: none;
-      transform: translateY(6px);
-      transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s ease;
+    .click-hint { opacity: 0.85; font-weight: 500; }
+    .card-compact.selected .click-hint { color: var(--accent); opacity: 1; }
+    .detail-panel {
+      background: var(--card);
+      border: 1px solid var(--accent);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 24px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      animation: detailFadeIn 0.15s ease;
+    }
+    .detail-panel[hidden] { display: none; }
+    @keyframes detailFadeIn {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .detail-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .detail-head-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .detail-title { font-size: 16px; font-weight: 600; }
+    .detail-close-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 3px 9px;
+      cursor: pointer;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .detail-close-btn:hover,
+    .detail-close-btn:focus-visible {
+      color: var(--fg);
+      border-color: var(--accent);
+      outline: none;
+    }
+    .detail-body {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+    .detail-col {
       display: flex;
       flex-direction: column;
       gap: 12px;
     }
-    .hover-popover.visible {
-      opacity: 1;
-      visibility: visible;
-      pointer-events: auto;
-      transform: translateY(0);
-    }
-    .popover-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding-bottom: 8px;
-      border-bottom: 1px solid var(--border);
-    }
-    .popover-title { font-size: 15px; font-weight: 600; }
     .section { padding-top: 8px; border-top: 1px solid var(--border); }
     .section:first-of-type { border-top: none; padding-top: 0; }
     .section-title { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 7px; }

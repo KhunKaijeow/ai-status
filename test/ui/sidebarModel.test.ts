@@ -53,17 +53,20 @@ describe('sidebarModel', () => {
     expect(desc).not.toMatch(/[█░]/);
   });
 
-  it('renders rich per-tool hover Markdown tooltip with explicit-sized SVG bars and actions', () => {
+  it('renders rich per-tool hover Markdown tooltip with spaced tables, centered SVG bars, and actions', () => {
     const now = new Date('2026-12-23T10:30:00Z');
     const md = buildToolTooltipMarkdown(sampleTool, config, now);
 
     expect(md).not.toMatch(/[█░]/);
     expect(md).toContain('### **Codex**');
-    expect(md).toContain('| Window | Usage | Used | Resets |');
+    expect(md).toContain('<table>');
+    expect(md).toContain('&nbsp;&nbsp;');
     expect(md).toContain('<img src="data:image/svg+xml;base64,');
-    expect(md).toContain('width="96" height="8"');
-    expect(md).toContain('🟢 5h Session');
-    expect(md).toContain('🟡 Weekly');
+    expect(md).toContain('width="96" height="10"');
+    expect(md).toContain('#3fb950');
+    expect(md).toContain('#d29922');
+    expect(md).toContain('5h Session');
+    expect(md).toContain('Weekly');
     expect(md).toContain('gpt-5.6-luna');
     expect(md).toContain('`~/.codex/state_5.sqlite`');
     expect(md).toContain('command:aiStatus.openDashboard');

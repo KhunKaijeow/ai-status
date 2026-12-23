@@ -102,7 +102,7 @@ function renderTokenMixBar(tool: ToolUsage): string {
   </div>`;
 }
 
-function renderPopoverDetails(tool: ToolUsage, config: ExtensionConfig, now: Date): string {
+function renderDetailView(tool: ToolUsage, config: ExtensionConfig, now: Date): string {
   const quotasHtml =
     tool.quotas.length > 0
       ? `<div class="section">
@@ -162,6 +162,20 @@ function renderPopoverDetails(tool: ToolUsage, config: ExtensionConfig, now: Dat
     ? `<div class="error-box">${escapeHtml(tool.error)}</div>`
     : '';
 
+  const leftCol = [quotasHtml, tokenMixHtml].filter(Boolean).join('');
+  const rightCol = [statsHtml, modelsHtml].filter(Boolean).join('');
+  const bodyCols = [
+    leftCol ? `<div class="detail-col">${leftCol}</div>` : '',
+    rightCol ? `<div class="detail-col">${rightCol}</div>` : '',
+  ]
+    .filter(Boolean)
+    .join('');
+
+  const fallbackSummary =
+    !bodyCols && !errorHtml
+      ? `<p class="compact-metric">${escapeHtml(tool.summary)}</p>`
+      : '';
+
   const footerItems: string[] = [];
   if (tool.lastActiveAt) {
     footerItems.push(`Active ${formatRelativeTime(tool.lastActiveAt, now)}`);
@@ -170,18 +184,19 @@ function renderPopoverDetails(tool: ToolUsage, config: ExtensionConfig, now: Dat
     footerItems.push(tool.dataSources.join(', '));
   }
 
-  return `<div class="popover-head">
+  return `<div class="detail-head">
       <div class="card-title-group">
-        <span class="popover-title">${escapeHtml(tool.name)}</span>
+        <span class="detail-title">${escapeHtml(tool.name)}</span>
         ${tool.plan ? `<span class="pill">${escapeHtml(tool.plan)}</span>` : ''}
       </div>
-      <span class="badge badge-${tool.status}">${escapeHtml(tool.status === 'ok' ? 'Active' : tool.status)}</span>
+      <div class="detail-head-actions">
+        <span class="badge badge-${tool.status}">${escapeHtml(tool.status === 'ok' ? 'Active' : tool.status)}</span>
+        <button class="detail-close-btn" type="button" data-close-detail="true" aria-label="Close details">Close ✕</button>
+      </div>
     </div>
     ${errorHtml}
-    ${quotasHtml}
-    ${statsHtml}
-    ${tokenMixHtml}
-    ${modelsHtml}
+    ${bodyCols ? `<div class="detail-body">${bodyCols}</div>` : ''}
+    ${fallbackSummary}
     ${footerItems.length > 0 ? `<div class="card-foot">${escapeHtml(footerItems.join(' · '))}</div>` : ''}`;
 }
 
@@ -211,7 +226,7 @@ function renderCompactCard(tool: ToolUsage, config: ExtensionConfig, now: Date):
       ? 'Idle'
       : 'Local';
 
-  return `<article class="card-compact ${accent}" tabindex="0" data-tool-id="${escapeHtml(tool.id)}">
+  return `<article class="card-compact ${accent}" role="button" tabindex="0" aria-expanded="false" aria-controls="detailPanel" data-tool-id="${escapeHtml(tool.id)}">
     <div class="card-head">
       <div class="card-title-group">
         <h2>${escapeHtml(tool.name)}</h2>
@@ -222,9 +237,9 @@ function renderCompactCard(tool: ToolUsage, config: ExtensionConfig, now: Date):
     ${primaryVisual}
     <div class="compact-foot">
       <span>${escapeHtml(activeText)}</span>
-      <span class="hover-hint">Hover for details</span>
+      <span class="click-hint">Click for details</span>
     </div>
-    <template class="card-details-template">${renderPopoverDetails(tool, config, now)}</template>
+    <template class="card-details-template">${renderDetailView(tool, config, now)}</template>
   </article>`;
 }
 
@@ -289,7 +304,7 @@ export function renderDashboardHtml(
   <header>
     <div>
       <h1>AI Status</h1>
-      <div class="subtitle">Hover any AI tool card to inspect full usage details · Click to pin · Updated ${escapeHtml(formatRelativeTime(snapshot.collectedAt, now))}</div>
+      <div class="subtitle">Click any AI tool card to view full usage details · Updated ${escapeHtml(formatRelativeTime(snapshot.collectedAt, now))}</div>
     </div>
     <button class="refresh-btn" id="refreshBtn" type="button">Refresh Now</button>
   </header>
@@ -301,9 +316,9 @@ export function renderDashboardHtml(
     <div class="kpi"><div class="kpi-label">Peak Quota</div><div class="kpi-value">${escapeHtml(formatPercent(peakQuota))}</div></div>
   </section>
 
-  <main>${bodyHtml}</main>
+  <section id="detailPanel" class="detail-panel" aria-live="polite" hidden></section>
 
-  <div id="hoverPopover" class="hover-popover" role="tooltip" aria-hidden="true"></div>
+  <main>${bodyHtml}</main>
 
   <script nonce="${escapeHtml(options.nonce)}">
     const vscode = acquireVsCodeApi();
@@ -311,91 +326,69 @@ export function renderDashboardHtml(
       vscode.postMessage({ type: 'refresh' });
     });
 
-    const popover = document.getElementById('hoverPopover');
+    const detailPanel = document.getElementById('detailPanel');
     const cards = Array.from(document.querySelectorAll('.card-compact'));
-    let pinnedCard = null;
-    let hideTimer = null;
+    let selectedCard = null;
 
-    function positionPopover(card) {
-      if (!popover) return;
-      const rect = card.getBoundingClientRect();
-      const pw = popover.offsetWidth || 360;
-      const ph = popover.offsetHeight || 260;
-      const pad = 12;
-      let left = rect.right + pad;
-      if (left + pw > window.innerWidth - pad) {
-        left = rect.left - pw - pad;
+    function updateHint(card, isSelected) {
+      const hint = card.querySelector('.click-hint');
+      if (hint) {
+        hint.textContent = isSelected ? 'Hide details' : 'Click for details';
       }
-      if (left < pad) {
-        left = Math.max(pad, Math.min(rect.left, window.innerWidth - pw - pad));
-      }
-      let top = rect.top;
-      if (top + ph > window.innerHeight - pad) {
-        top = Math.max(pad, window.innerHeight - ph - pad);
-      }
-      popover.style.left = left + 'px';
-      popover.style.top = top + 'px';
     }
 
-    function showForCard(card) {
-      if (!popover) return;
-      clearTimeout(hideTimer);
+    function closeDetails(restoreFocus) {
+      if (!selectedCard || !detailPanel) return;
+      const prev = selectedCard;
+      prev.classList.remove('selected');
+      prev.setAttribute('aria-expanded', 'false');
+      updateHint(prev, false);
+      selectedCard = null;
+      detailPanel.hidden = true;
+      detailPanel.innerHTML = '';
+      if (restoreFocus) {
+        prev.focus();
+      }
+    }
+
+    function toggleCard(card) {
+      if (!detailPanel) return;
+      if (selectedCard === card) {
+        closeDetails(false);
+        return;
+      }
+      if (selectedCard) {
+        selectedCard.classList.remove('selected');
+        selectedCard.setAttribute('aria-expanded', 'false');
+        updateHint(selectedCard, false);
+      }
       const tpl = card.querySelector('.card-details-template');
       if (!tpl) return;
-      popover.innerHTML = '';
-      popover.appendChild(tpl.content.cloneNode(true));
-      popover.classList.add('visible');
-      popover.setAttribute('aria-hidden', 'false');
-      positionPopover(card);
-    }
-
-    function scheduleHide() {
-      if (pinnedCard) return;
-      clearTimeout(hideTimer);
-      hideTimer = setTimeout(() => {
-        if (!popover || pinnedCard) return;
-        popover.classList.remove('visible');
-        popover.setAttribute('aria-hidden', 'true');
-      }, 140);
+      selectedCard = card;
+      card.classList.add('selected');
+      card.setAttribute('aria-expanded', 'true');
+      updateHint(card, true);
+      detailPanel.innerHTML = '';
+      detailPanel.appendChild(tpl.content.cloneNode(true));
+      detailPanel.hidden = false;
+      const closeBtn = detailPanel.querySelector('[data-close-detail="true"]');
+      closeBtn?.addEventListener('click', () => closeDetails(true));
+      detailPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
     for (const card of cards) {
-      card.addEventListener('mouseenter', () => {
-        if (!pinnedCard) showForCard(card);
-      });
-      card.addEventListener('mouseleave', () => scheduleHide());
-      card.addEventListener('focusin', () => {
-        if (!pinnedCard) showForCard(card);
-      });
-      card.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (pinnedCard === card) {
-          pinnedCard.classList.remove('pinned');
-          pinnedCard = null;
-          scheduleHide();
-        } else {
-          if (pinnedCard) pinnedCard.classList.remove('pinned');
-          pinnedCard = card;
-          card.classList.add('pinned');
-          showForCard(card);
+      card.addEventListener('click', () => toggleCard(card));
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleCard(card);
         }
       });
     }
 
-    popover?.addEventListener('mouseenter', () => clearTimeout(hideTimer));
-    popover?.addEventListener('mouseleave', () => scheduleHide());
-    document.addEventListener('click', () => {
-      if (pinnedCard) {
-        pinnedCard.classList.remove('pinned');
-        pinnedCard = null;
-        scheduleHide();
-      }
-    });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && pinnedCard) {
-        pinnedCard.classList.remove('pinned');
-        pinnedCard = null;
-        scheduleHide();
+      if (e.key === 'Escape' && selectedCard) {
+        closeDetails(true);
       }
     });
   </script>

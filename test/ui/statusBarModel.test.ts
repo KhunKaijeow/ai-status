@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ExtensionConfig, UsageSnapshot } from '../../src/types.js';
-import { buildStatusBarItems } from '../../src/ui/statusBarModel.js';
+import { buildStatusBarItem, buildStatusBarItems } from '../../src/ui/statusBarModel.js';
 
 const baseConfig: ExtensionConfig = {
   refreshIntervalSeconds: 60,
@@ -81,57 +81,75 @@ function makeSnapshot(overrides: Partial<UsageSnapshot> = {}): UsageSnapshot {
   };
 }
 
-describe('buildStatusBarItems', () => {
-  it('builds a summary item plus separate per-tool items with focused hover tooltips', () => {
+describe('buildStatusBarItem / buildStatusBarItems', () => {
+  it('combines all AI tools into a single Status Bar item that opens Dashboard on click and shows a short 1-row-per-AI hover summary', () => {
     const items = buildStatusBarItems(
       makeSnapshot(),
       baseConfig,
       new Date('2026-12-23T10:30:00Z')
     );
 
-    const summary = items.find((i) => i.id === 'summary');
-    const codex = items.find((i) => i.id === 'tool:codex');
-    const agy = items.find((i) => i.id === 'tool:antigravity');
+    expect(items).toHaveLength(1);
+    const item = items[0];
 
-    expect(summary).toBeDefined();
-    expect(summary?.text).toBe('$(dashboard) AI (3)');
-    expect(summary?.tooltipMarkdown).toContain('| Tool | Usage | Details |');
-    expect(summary?.tooltipMarkdown).toContain('Codex');
-    expect(summary?.tooltipMarkdown).toContain('Claude Code');
-    expect(summary?.tooltipMarkdown).toContain('command:aiStatus.openDashboard');
+    expect(item.id).toBe('summary');
+    expect(item.text).toBe('$(dashboard) AI (3)');
+    expect(item.text).not.toMatch(/[█░]/);
+    expect(item.ariaLabel).toBe('AI Status: 3 local tools detected');
+    expect(item.command).toBe('aiStatus.openDashboard');
 
-    expect(codex).toBeDefined();
-    expect(codex?.text).toBe('$(pulse) Codex 14%');
-    expect(codex?.text).not.toMatch(/[█░]/);
-    expect(codex?.tooltipMarkdown).toContain('### **Codex**');
-    expect(codex?.tooltipMarkdown).toContain('<img src="data:image/svg+xml;base64,');
-    expect(codex?.tooltipMarkdown).toContain('width="96" height="8"');
-    expect(codex?.tooltipMarkdown).toContain('502.6M');
-    expect(codex?.tooltipMarkdown).toContain('in 4h');
-    expect(codex?.tooltipMarkdown).not.toContain('Antigravity');
-
-    expect(agy).toBeDefined();
-    expect(agy?.text).toBe('$(pulse) Agy 34%');
-    expect(agy?.tooltipMarkdown).toContain('### **Antigravity**');
-    expect(agy?.tooltipMarkdown).not.toContain('Codex');
+    // Short concise summary: one compact row per AI tool with crisp SVG bar and key %/metric
+    expect(item.tooltipMarkdown).toContain('<table>');
+    expect(item.tooltipMarkdown).toContain('&nbsp;&nbsp;');
+    expect(item.tooltipMarkdown).toContain('Codex');
+    expect(item.tooltipMarkdown).toContain('14%');
+    expect(item.tooltipMarkdown).toContain('502.6M tok');
+    expect(item.tooltipMarkdown).toContain('in 4h');
+    expect(item.tooltipMarkdown).toContain('Antigravity');
+    expect(item.tooltipMarkdown).toContain('34%');
+    expect(item.tooltipMarkdown).toContain('Claude Code');
+    expect(item.tooltipMarkdown).toContain('610K tok');
+    expect(item.tooltipMarkdown).toContain('<img src="data:image/svg+xml;base64,');
+    expect(item.tooltipMarkdown).toContain('command:aiStatus.openDashboard');
+    // Should stay concise (1 row per AI, not expanding secondary quota windows into a wall of text)
+    const trMatches = item.tooltipMarkdown.match(/<tr>/g) ?? [];
+    // 1 header row + 3 AI tool rows = 4 rows total
+    expect(trMatches).toHaveLength(4);
+    expect(item.tooltipMarkdown).not.toContain('Weekly');
   });
 
-  it('escalates per-tool and summary severity when quota exceeds thresholds', () => {
+  it('keeps a single Status Bar item in detailed mode with concise peak quota inline', () => {
+    const items = buildStatusBarItems(
+      makeSnapshot(),
+      { ...baseConfig, statusBarMode: 'detailed' },
+      new Date('2026-12-23T10:30:00Z')
+    );
+
+    expect(items).toHaveLength(1);
+    expect(items[0].id).toBe('summary');
+    expect(items[0].command).toBe('aiStatus.openDashboard');
+    expect(items[0].text).toBe('$(dashboard) AI (3) · Agy 34%');
+    expect(items[0].tooltipMarkdown).toContain('Claude Code');
+    expect(items[0].tooltipMarkdown).toContain('Codex');
+  });
+
+  it('escalates single-item severity, icon, and peak badge when quota exceeds thresholds', () => {
     const warnSnap = makeSnapshot();
     warnSnap.tools[0].quotas[0].usedPercent = 80;
-    const warnItems = buildStatusBarItems(warnSnap, baseConfig, new Date('2026-12-23T10:30:00Z'));
-    expect(warnItems.find((i) => i.id === 'tool:codex')?.severity).toBe('warning');
-    expect(warnItems.find((i) => i.id === 'tool:antigravity')?.severity).toBe('normal');
-    expect(warnItems.find((i) => i.id === 'summary')?.severity).toBe('warning');
+    const warnItem = buildStatusBarItem(warnSnap, baseConfig, new Date('2026-12-23T10:30:00Z'));
+    expect(warnItem.severity).toBe('warning');
+    expect(warnItem.text).toBe('$(warning) AI (3) · 80%');
+    expect(warnItem.tooltipMarkdown).toContain('#d29922');
 
     const critSnap = makeSnapshot();
     critSnap.tools[0].quotas[0].usedPercent = 94;
-    const critItems = buildStatusBarItems(critSnap, baseConfig, new Date('2026-12-23T10:30:00Z'));
-    expect(critItems.find((i) => i.id === 'tool:codex')?.severity).toBe('critical');
-    expect(critItems.find((i) => i.id === 'tool:codex')?.tooltipMarkdown).toContain('🔴');
+    const critItem = buildStatusBarItem(critSnap, baseConfig, new Date('2026-12-23T10:30:00Z'));
+    expect(critItem.severity).toBe('critical');
+    expect(critItem.text).toBe('$(error) AI (3) · 94%');
+    expect(critItem.tooltipMarkdown).toContain('#f85149');
   });
 
-  it('falls back cleanly to a single summary item when no tools are detected', () => {
+  it('falls back cleanly to a single summary item that opens Dashboard when no tools are detected', () => {
     const items = buildStatusBarItems(
       { collectedAt: '2026-12-23T10:30:00Z', tools: [] },
       baseConfig,
@@ -139,6 +157,8 @@ describe('buildStatusBarItems', () => {
     );
     expect(items).toHaveLength(1);
     expect(items[0].text).toContain('No AI tools');
+    expect(items[0].command).toBe('aiStatus.openDashboard');
+    expect(items[0].ariaLabel).toContain('No supported local AI tools');
     expect(items[0].severity).toBe('normal');
   });
 });

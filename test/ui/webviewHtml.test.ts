@@ -12,7 +12,7 @@ const config: ExtensionConfig = {
 };
 
 describe('renderDashboardHtml', () => {
-  it('renders compact hover-first cards with floating detail popover, sleek CSS bars, and XSS escaping', () => {
+  it('renders click-to-show-detail cards without hover popovers, with keyboard support, sleek CSS bars, and XSS escaping', () => {
     const snapshot: UsageSnapshot = {
       collectedAt: '2026-12-23T10:30:00Z',
       tools: [
@@ -58,9 +58,18 @@ describe('renderDashboardHtml', () => {
 
     expect(html).toContain('nonce="test-nonce-123"');
     expect(html).toContain('card-compact');
-    expect(html).toContain('id="hoverPopover"');
+    expect(html).toContain('role="button"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('id="detailPanel"');
+    expect(html).toContain('detail-close-btn');
     expect(html).toContain('card-details-template');
-    expect(html).toContain('mouseenter');
+    expect(html).toContain('Click for details');
+    expect(html).toContain("e.key === 'Enter' || e.key === ' '");
+    // Floating hover popover trigger must be completely removed
+    expect(html).not.toContain('id="hoverPopover"');
+    expect(html).not.toContain('mouseenter');
+    expect(html).not.toContain('Hover for details');
+
     expect(html).toContain('Codex');
     expect(html).toContain('82%');
     expect(html).toContain('18% left');
