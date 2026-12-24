@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ExtensionConfig, UsageSnapshot } from '../../src/types.js';
-import { renderDashboardHtml } from '../../src/ui/webviewHtml.js';
+import { dashboardClockLabels, renderDashboardHtml } from '../../src/ui/webviewHtml.js';
 import { isDashboardSettingUpdate } from '../../src/ui/dashboardSettings.js';
+import { DashboardPanel } from '../../src/ui/dashboardPanel.js';
+
+const { createWebviewPanel } = vi.hoisted(() => ({ createWebviewPanel: vi.fn() }));
+vi.mock('vscode', () => ({ ViewColumn: { One: 1 }, window: { createWebviewPanel } }));
 
 const config: ExtensionConfig = {
   refreshIntervalSeconds: 60,
@@ -81,6 +85,7 @@ describe('renderDashboardHtml', () => {
     expect(html).toContain('data-provider="copilot" />');
     expect(html.match(/<input type="checkbox" data-provider=/g)).toHaveLength(8);
     expect(html).toContain('vscode.getState()?.activeTab');
+    expect(html).toContain('vscode.getState()?.selectedToolId');
     expect(html).toContain('card-compact');
     expect(html).toContain('role="button"');
     expect(html).toContain('aria-expanded="false"');
@@ -116,6 +121,9 @@ describe('renderDashboardHtml', () => {
     expect(remaining).toContain('18% left');
     expect(remaining).toContain('(82% used');
     expect(remaining).toContain('class="quota-fill quota-warn" style="width: 18.0%"');
+    const resetAt = snapshot.tools[0].quotas[0].resetsAt!;
+    expect(html).toContain(`data-clock="reset:${resetAt}"`);
+    expect(dashboardClockLabels(snapshot, new Date(resetAt))[`reset:${resetAt}`]).toBe('reset');
   });
 
   it('renders non-intrusive notice banner and per-tool notice box when sqlite3 warnings are present', () => {
@@ -168,4 +176,32 @@ describe('dashboard settings updates', () => {
     expect(isDashboardSettingUpdate('showWeeklyUsage', 'true')).toBe(false);
     expect(isDashboardSettingUpdate('editor.fontSize', 20)).toBe(false);
   });
+});
+
+it('updates Dashboard time labels for unchanged data and defers a hidden render', () => {
+  const viewState = vi.fn();
+  const panel = {
+    visible: true,
+    onDidDispose: vi.fn(),
+    onDidChangeViewState: viewState,
+    webview: { html: '', postMessage: vi.fn().mockResolvedValue(true), onDidReceiveMessage: vi.fn() },
+  };
+  createWebviewPanel.mockReturnValue(panel);
+  const dashboard = new DashboardPanel(async () => {});
+  const snapshot = { collectedAt: '2026-12-24T09:00:00Z', tools: [] };
+  dashboard.show(snapshot, config);
+  const initialHtml = panel.webview.html;
+  expect(initialHtml).toContain('AI Status');
+
+  dashboard.update({ ...snapshot, collectedAt: '2026-12-24T09:01:00Z' }, { ...config });
+  expect(panel.webview.html).toBe(initialHtml);
+  expect(panel.webview.postMessage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'clock' }));
+
+  panel.visible = false;
+  dashboard.update({ ...snapshot, warnings: ['New notice'] }, config);
+  expect(panel.webview.html).toBe(initialHtml);
+  expect(panel.webview.postMessage).toHaveBeenCalledTimes(1);
+  panel.visible = true;
+  viewState.mock.calls[0][0]();
+  expect(panel.webview.html).toContain('New notice');
 });

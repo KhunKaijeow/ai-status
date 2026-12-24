@@ -1,13 +1,15 @@
 import * as crypto from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import * as vscode from 'vscode';
 import type { ExtensionConfig, UsageSnapshot } from '../types.js';
-import { renderDashboardHtml } from './webviewHtml.js';
+import { dashboardClockLabels, renderDashboardHtml } from './webviewHtml.js';
 import { isDashboardSettingUpdate } from './dashboardSettings.js';
 
 export class DashboardPanel implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
   private latestSnapshot: UsageSnapshot | undefined;
   private latestConfig: ExtensionConfig | undefined;
+  private rendered: { snapshot: UsageSnapshot; config: ExtensionConfig } | undefined;
 
   constructor(private readonly onRefreshRequested: () => Promise<void>) {}
 
@@ -27,13 +29,14 @@ export class DashboardPanel implements vscode.Disposable {
       vscode.ViewColumn.One,
       {
         enableScripts: true,
-        retainContextWhenHidden: true,
       }
     );
 
     this.panel.onDidDispose(() => {
       this.panel = undefined;
+      this.rendered = undefined;
     });
+    this.panel.onDidChangeViewState(() => this.render());
 
     this.panel.webview.onDidReceiveMessage(async (msg: { type?: string; key?: unknown; value?: unknown }) => {
       try {
@@ -49,6 +52,7 @@ export class DashboardPanel implements vscode.Disposable {
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         void vscode.window.showErrorMessage(`AI Status: ${detail}`);
+        this.rendered = undefined;
         this.render();
       }
     });
@@ -59,25 +63,39 @@ export class DashboardPanel implements vscode.Disposable {
   update(snapshot: UsageSnapshot, config: ExtensionConfig): void {
     this.latestSnapshot = snapshot;
     this.latestConfig = config;
-    if (this.panel) {
-      this.render();
-    }
+    this.render();
   }
 
   private render(): void {
-    if (!this.panel || !this.latestConfig) {
+    const panel = this.panel;
+    const config = this.latestConfig;
+    if (!panel?.visible || !config) {
       return;
     }
     const snapshot: UsageSnapshot = this.latestSnapshot ?? {
       collectedAt: new Date().toISOString(),
       tools: [],
     };
+    const rendered = this.rendered;
+    if (rendered && isDeepStrictEqual(rendered.config, config) &&
+        isDeepStrictEqual(rendered.snapshot.tools, snapshot.tools) &&
+        isDeepStrictEqual(rendered.snapshot.warnings, snapshot.warnings)) {
+      void panel.webview.postMessage({ type: 'clock', labels: dashboardClockLabels(snapshot) }).then((delivered) => {
+        if (!delivered && this.panel === panel && panel.visible && this.rendered === rendered) {
+          this.rendered = undefined;
+          this.render();
+        }
+      });
+      return;
+    }
     const nonce = crypto.randomBytes(16).toString('hex');
-    this.panel.webview.html = renderDashboardHtml(snapshot, this.latestConfig, { nonce });
+    panel.webview.html = renderDashboardHtml(snapshot, config, { nonce });
+    this.rendered = { snapshot, config };
   }
 
   dispose(): void {
     this.panel?.dispose();
     this.panel = undefined;
+    this.rendered = undefined;
   }
 }

@@ -16,6 +16,28 @@ export interface RenderDashboardOptions {
   now?: Date;
 }
 
+function quotaResetLabel(resetsAt: string | undefined, now: Date): string {
+  const reset = formatRelativeReset(resetsAt, now);
+  return reset.startsWith('in ') ? `resets ${reset}` : reset;
+}
+
+export function dashboardClockLabels(snapshot: UsageSnapshot, now = new Date()): Record<string, string> {
+  const labels: Record<string, string> = { updated: `Updated ${formatRelativeTime(snapshot.collectedAt, now)}` };
+  for (const tool of snapshot.tools) {
+    if (tool.lastActiveAt) {
+      labels[`active:${tool.lastActiveAt}`] = `Active ${formatRelativeTime(tool.lastActiveAt, now)}`;
+    }
+    for (const quota of tool.quotas) {
+      if (quota.resetsAt) labels[`reset:${quota.resetsAt}`] = quotaResetLabel(quota.resetsAt, now);
+    }
+  }
+  return labels;
+}
+
+function activeLabel(lastActiveAt: string, now: Date): string {
+  return `<span data-clock="active:${escapeHtml(lastActiveAt)}">Active ${escapeHtml(formatRelativeTime(lastActiveAt, now))}</span>`;
+}
+
 function quotaSeverityClass(percent: number, config: ExtensionConfig): string {
   if (percent >= config.criticalThresholdPercent) {
     return 'quota-crit';
@@ -48,17 +70,18 @@ function renderQuotaRow(quota: QuotaWindow, config: ExtensionConfig, now: Date):
   const displayedPercent = quotaViewPercent(quota.usedPercent, view);
   const otherView = view === 'remaining' ? 'used' : 'remaining';
   const alternatePercent = formatPercent(quotaViewPercent(quota.usedPercent, otherView));
-  const reset = formatRelativeReset(quota.resetsAt, now);
+  const reset = quotaResetLabel(quota.resetsAt, now);
   const cls = quotaSeverityClass(quota.usedPercent, config);
   const label = quota.accountLabel
     ? `${quota.label} (${quota.accountLabel})`
     : quota.label;
-  const meta = [`${alternatePercent} ${otherView === 'remaining' ? 'left' : 'used'}`, reset ? `resets ${reset}` : ''].filter(Boolean).join(' · ');
+  const resetLabel = reset ? ` · <span data-clock="reset:${escapeHtml(quota.resetsAt ?? '')}">${escapeHtml(reset)}</span>` : '';
+  const meta = `${alternatePercent} ${otherView === 'remaining' ? 'left' : 'used'}${resetLabel}`;
 
   return `<div class="quota-row">
     <div class="quota-header">
       <span class="quota-label">${escapeHtml(label)}</span>
-      <span class="quota-value">${formatPercent(displayedPercent)}${view === 'remaining' ? ' left' : ''} <span class="quota-meta">(${escapeHtml(meta)})</span></span>
+      <span class="quota-value">${formatPercent(displayedPercent)}${view === 'remaining' ? ' left' : ''} <span class="quota-meta">(${meta})</span></span>
     </div>
     <div class="quota-track" role="progressbar" aria-label="${escapeHtml(label)} ${view}" aria-valuenow="${Math.round(displayedPercent)}" aria-valuemin="0" aria-valuemax="100">
       <div class="quota-fill ${cls}" style="width: ${displayedPercent.toFixed(1)}%"></div>
@@ -178,10 +201,10 @@ function renderDetailView(tool: ToolUsage, config: ExtensionConfig, now: Date): 
 
   const footerItems: string[] = [];
   if (tool.lastActiveAt) {
-    footerItems.push(`Active ${formatRelativeTime(tool.lastActiveAt, now)}`);
+    footerItems.push(activeLabel(tool.lastActiveAt, now));
   }
   if (tool.dataSources.length > 0) {
-    footerItems.push(tool.dataSources.join(', '));
+    footerItems.push(escapeHtml(tool.dataSources.join(', ')));
   }
 
   return `<div class="detail-head">
@@ -198,7 +221,7 @@ function renderDetailView(tool: ToolUsage, config: ExtensionConfig, now: Date): 
     ${errorHtml}
     ${bodyCols ? `<div class="detail-body">${bodyCols}</div>` : ''}
     ${fallbackSummary}
-    ${footerItems.length > 0 ? `<div class="card-foot">${escapeHtml(footerItems.join(' · '))}</div>` : ''}`;
+    ${footerItems.length > 0 ? `<div class="card-foot">${footerItems.join(' · ')}</div>` : ''}`;
 }
 
 function renderCompactCard(tool: ToolUsage, config: ExtensionConfig, now: Date): string {
@@ -222,7 +245,7 @@ function renderCompactCard(tool: ToolUsage, config: ExtensionConfig, now: Date):
     : `<p class="compact-metric">${escapeHtml(tool.summary)}</p>`;
 
   const activeText = tool.lastActiveAt
-    ? `Active ${formatRelativeTime(tool.lastActiveAt, now)}`
+    ? activeLabel(tool.lastActiveAt, now)
     : tool.status === 'idle'
       ? 'Idle'
       : 'Local';
@@ -237,7 +260,7 @@ function renderCompactCard(tool: ToolUsage, config: ExtensionConfig, now: Date):
     </div>
     ${primaryVisual}
     <div class="compact-foot">
-      <span>${escapeHtml(activeText)}</span>
+      <span>${activeText}</span>
       <span class="click-hint">Click for details</span>
     </div>
     <template class="card-details-template">${renderDetailView(tool, config, now)}</template>
@@ -312,7 +335,7 @@ export function renderDashboardHtml(
   <header>
     <div>
       <h1>AI Status</h1>
-      <div class="subtitle">Updated ${escapeHtml(formatRelativeTime(snapshot.collectedAt, now))}</div>
+      <div class="subtitle" data-clock="updated">Updated ${escapeHtml(formatRelativeTime(snapshot.collectedAt, now))}</div>
     </div>
     <button class="refresh-btn" id="refreshBtn" type="button">Rescan Local Tools</button>
   </header>
@@ -401,10 +424,23 @@ export function renderDashboardHtml(
 
   <script nonce="${escapeHtml(options.nonce)}">
     const vscode = acquireVsCodeApi();
-    document.getElementById('refreshBtn')?.addEventListener('click', (event) => {
-      event.currentTarget.disabled = true;
-      event.currentTarget.textContent = 'Scanning…';
+    const refreshButton = document.getElementById('refreshBtn');
+    refreshButton.addEventListener('click', () => {
+      refreshButton.disabled = true;
+      refreshButton.textContent = 'Scanning…';
       vscode.postMessage({ type: 'refresh' });
+    });
+    window.addEventListener('message', ({ data }) => {
+      if (data?.type !== 'clock') return;
+      const scopes = [document, ...Array.from(document.querySelectorAll('.card-details-template'), (tpl) => tpl.content)];
+      for (const scope of scopes) {
+        for (const element of scope.querySelectorAll('[data-clock]')) {
+          const label = data.labels[element.dataset.clock];
+          if (typeof label === 'string' && element.textContent !== label) element.textContent = label;
+        }
+      }
+      refreshButton.disabled = false;
+      refreshButton.textContent = 'Rescan Local Tools';
     });
 
     const tabs = Array.from(document.querySelectorAll('.dashboard-tabs [role="tab"]'));
@@ -416,7 +452,7 @@ export function renderDashboardHtml(
         document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
         if (active && focus) tab.focus();
       }
-      vscode.setState({ activeTab: id });
+      vscode.setState({ ...vscode.getState(), activeTab: id });
     }
     selectTab(vscode.getState()?.activeTab === 'settingsTab' ? 'settingsTab' : 'overviewTab');
     for (const [index, tab] of tabs.entries()) {
@@ -467,6 +503,7 @@ export function renderDashboardHtml(
       prev.setAttribute('aria-expanded', 'false');
       updateHint(prev, false);
       selectedCard = null;
+      vscode.setState({ ...vscode.getState(), selectedToolId: undefined });
       detailPanel.hidden = true;
       detailPanel.innerHTML = '';
       if (restoreFocus) {
@@ -474,7 +511,7 @@ export function renderDashboardHtml(
       }
     }
 
-    function toggleCard(card) {
+    function toggleCard(card, scroll = true) {
       if (!detailPanel) return;
       if (selectedCard === card) {
         closeDetails(false);
@@ -488,6 +525,7 @@ export function renderDashboardHtml(
       const tpl = card.querySelector('.card-details-template');
       if (!tpl) return;
       selectedCard = card;
+      vscode.setState({ ...vscode.getState(), selectedToolId: card.dataset.toolId });
       card.classList.add('selected');
       card.setAttribute('aria-expanded', 'true');
       updateHint(card, true);
@@ -496,7 +534,7 @@ export function renderDashboardHtml(
       detailPanel.hidden = false;
       const closeBtn = detailPanel.querySelector('[data-close-detail="true"]');
       closeBtn?.addEventListener('click', () => closeDetails(true));
-      detailPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      if (scroll) detailPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
     for (const card of cards) {
@@ -508,6 +546,8 @@ export function renderDashboardHtml(
         }
       });
     }
+    const restoredCard = cards.find((card) => card.dataset.toolId === vscode.getState()?.selectedToolId);
+    if (restoredCard) toggleCard(restoredCard, false);
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && selectedCard && !document.getElementById('overviewPanel').hidden) {
