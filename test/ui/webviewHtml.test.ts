@@ -75,6 +75,9 @@ describe('renderDashboardHtml', () => {
     expect(html).toContain("type: 'updateSetting'");
     expect(html).toContain('data-setting="statusBarMode"');
     expect(html).toContain('data-setting="quotaView"');
+    expect(html).toContain('Online account quotas: Disabled');
+    expect(html).not.toContain('data-setting="allowOnlineQuotaChecks"');
+    expect(html).not.toContain('data-setting="autoRefreshLiveQuotas"');
     expect(html).toContain('<option value="used" selected>');
     expect(html).toContain('<option value="compact" selected>');
     expect(html).toContain('data-setting="warningThresholdPercent" min="1" max="100" step="any" required value="75"');
@@ -174,6 +177,8 @@ describe('dashboard settings updates', () => {
     expect(isDashboardSettingUpdate('quotaView', 'remaining')).toBe(true);
     expect(isDashboardSettingUpdate('quotaView', 'other')).toBe(false);
     expect(isDashboardSettingUpdate('showWeeklyUsage', 'true')).toBe(false);
+    expect(isDashboardSettingUpdate('allowOnlineQuotaChecks', true)).toBe(false);
+    expect(isDashboardSettingUpdate('autoRefreshLiveQuotas', true)).toBe(false);
     expect(isDashboardSettingUpdate('editor.fontSize', 20)).toBe(false);
   });
 });

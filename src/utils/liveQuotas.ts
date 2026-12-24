@@ -9,6 +9,16 @@ export type ReadLiveQuotas = (
   provider: ProviderId, load: () => Promise<LiveQuotaResult>
 ) => Promise<LiveQuotaResult>;
 
+export function readUserQuotaPreferences(
+  inspect: (key: 'allowOnlineQuotaChecks' | 'autoRefreshLiveQuotas') => { globalValue?: unknown } | undefined
+) {
+  const allowOnlineQuotaChecks = inspect('allowOnlineQuotaChecks')?.globalValue === true;
+  return {
+    allowOnlineQuotaChecks,
+    autoRefreshLiveQuotas: allowOnlineQuotaChecks && inspect('autoRefreshLiveQuotas')?.globalValue === true,
+  };
+}
+
 const REFRESH_MS = 5 * 60 * 1000;
 
 export class LiveQuotaCache {
@@ -17,9 +27,13 @@ export class LiveQuotaCache {
   async read(
     provider: ProviderId,
     load: () => Promise<LiveQuotaResult>,
-    mode: 'manual' | 'automatic' | 'cached',
+    mode: 'disabled' | 'manual' | 'automatic' | 'cached',
     now: Date
   ): Promise<LiveQuotaResult> {
+    if (mode === 'disabled') {
+      this.entries.delete(provider);
+      return { quotas: [] };
+    }
     const time = now.getTime();
     let entry = this.entries.get(provider);
     if (mode === 'manual' || (mode === 'automatic' && (!entry || time - entry.time >= REFRESH_MS))) {

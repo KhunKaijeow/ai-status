@@ -62,7 +62,8 @@ Open the Dashboard's **Settings** tab to edit any AI Status setting. Changes are
 | `aiStatus.showWeeklyUsage` | `true` | Show each tool's weekly quota progress in the Status Bar. |
 | `aiStatus.quotaView` | `"used"` | Show used or remaining quota in bars and summaries. Alerts continue to use the used percentage. |
 | `aiStatus.enabledProviders` | All 7 providers | Subset of providers to inspect. Use `[]` to disable all providers. |
-| `aiStatus.autoRefreshLiveQuotas` | `false` | Let supported signed-in CLIs check account quotas at most once every five minutes during background scans. Use **Rescan Local Tools** to check manually. |
+| `aiStatus.allowOnlineQuotaChecks` | `false` | Set in VS Code **User Settings** to permit Copilot and Antigravity online quota checks in trusted workspaces. This also applies to **Rescan Local Tools**. |
+| `aiStatus.autoRefreshLiveQuotas` | `false` | Set in **User Settings** to refresh online quotas in the background at most once every five minutes after granting permission. |
 
 | `aiStatus.warningThresholdPercent` | `75` | Quota % threshold for warning highlight. |
 | `aiStatus.criticalThresholdPercent` | `90` | Quota % threshold for critical highlight. |

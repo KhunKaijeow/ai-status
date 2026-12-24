@@ -5,13 +5,32 @@ import * as path from 'node:path';
 import type { ProviderContext } from '../../src/types.js';
 import { antigravityProvider } from '../../src/providers/antigravity.js';
 import { parseAntigravityQuota } from '../../src/providers/antigravityQuota.js';
-import { LiveQuotaCache } from '../../src/utils/liveQuotas.js';
+import { LiveQuotaCache, readUserQuotaPreferences } from '../../src/utils/liveQuotas.js';
 import { geminiProvider } from '../../src/providers/gemini.js';
 import { cursorProvider } from '../../src/providers/cursor.js';
 import { opencodeProvider } from '../../src/providers/opencode.js';
 import { collectAllUsage } from '../../src/providers/index.js';
 
 describe('other local AI tool providers', () => {
+  it('ignores workspace quota permission and blocks online checks until the user opts in', async () => {
+    const workspaceOverride = () => ({ globalValue: undefined, defaultValue: true, workspaceValue: true, workspaceFolderValue: true });
+    expect(readUserQuotaPreferences(workspaceOverride)).toEqual({
+      allowOnlineQuotaChecks: false, autoRefreshLiveQuotas: false,
+    });
+    expect(readUserQuotaPreferences((key) => ({ globalValue: key === 'allowOnlineQuotaChecks' }))).toEqual({
+      allowOnlineQuotaChecks: true, autoRefreshLiveQuotas: false,
+    });
+    expect(readUserQuotaPreferences(() => ({ globalValue: true, workspaceValue: false }))).toEqual({
+      allowOnlineQuotaChecks: true, autoRefreshLiveQuotas: true,
+    });
+
+    const cache = new LiveQuotaCache();
+    let cliCalls = 0;
+    const load = async () => { cliCalls += 1; return { quotas: [] }; };
+    await cache.read('copilot', load, 'disabled', new Date());
+    expect(cliCalls).toBe(0);
+  });
+
   it('collects local activity without starting SQLite or live quota checks in Restricted Mode', async () => {
     const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-restricted-'));
     try {

@@ -42,6 +42,8 @@ export class DashboardPanel implements vscode.Disposable {
       try {
         if (msg?.type === 'refresh') {
           await this.onRefreshRequested();
+        } else if (msg?.type === 'openQuotaSettings') {
+          await vscode.commands.executeCommand('workbench.action.openSettings', 'aiStatus.allowOnlineQuotaChecks');
         } else if (msg?.type === 'updateSetting' && isDashboardSettingUpdate(msg.key, msg.value)) {
           const settings = vscode.workspace.getConfiguration('aiStatus');
           const target = settings.inspect(msg.key)?.workspaceValue === undefined

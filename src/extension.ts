@@ -7,7 +7,12 @@ import { AiStatusTreeProvider } from './ui/sidebarProvider.js';
 import { StatusBarController } from './ui/statusBar.js';
 import { HistoryCache } from './utils/historyCache.js';
 import { SqliteMetricsCache } from './utils/sqlite.js';
-import { LiveQuotaCache } from './utils/liveQuotas.js';
+import { LiveQuotaCache, readUserQuotaPreferences } from './utils/liveQuotas.js';
+
+function readOnlinePreferences() {
+  const settings = vscode.workspace.getConfiguration('aiStatus');
+  return readUserQuotaPreferences((key) => settings.inspect<boolean>(key));
+}
 
 function readConfig(): ExtensionConfig {
   const cfg = vscode.workspace.getConfiguration('aiStatus');
@@ -34,7 +39,7 @@ function readConfig(): ExtensionConfig {
     warningThresholdPercent,
     criticalThresholdPercent,
     showUndetectedProviders,
-    autoRefreshLiveQuotas: cfg.get('autoRefreshLiveQuotas', false),
+    ...readOnlinePreferences(),
   };
 }
 
@@ -60,11 +65,15 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     const config = readConfig();
     const now = new Date();
-    const quotaMode = forceLiveQuotas ? 'manual' : config.autoRefreshLiveQuotas ? 'automatic' : 'cached';
     refreshInFlight = collectAllUsage({
       enabledProviders: config.enabledProviders, historyCache, sqliteMetricsCache, now,
       canRunCli: () => vscode.workspace.isTrusted,
-      readLiveQuotas: (provider, load) => liveQuotaCache.read(provider, load, quotaMode, now),
+      readLiveQuotas: (provider, load) => {
+        const preferences = readOnlinePreferences();
+        const mode = !preferences.allowOnlineQuotaChecks ? 'disabled'
+          : forceLiveQuotas ? 'manual' : preferences.autoRefreshLiveQuotas ? 'automatic' : 'cached';
+        return liveQuotaCache.read(provider, load, mode, now);
+      },
     })
       .then((snapshot) => {
         latestSnapshot = snapshot;
@@ -145,8 +154,10 @@ export function activate(context: vscode.ExtensionContext): void {
     if (e.affectsConfiguration('aiStatus.refreshIntervalSeconds')) {
       reschedule();
     }
-    if (e.affectsConfiguration('aiStatus.enabledProviders')) {
-      // Run after the current collection so the next scan picks up the new provider set.
+    if (e.affectsConfiguration('aiStatus.enabledProviders') ||
+        e.affectsConfiguration('aiStatus.allowOnlineQuotaChecks') ||
+        e.affectsConfiguration('aiStatus.autoRefreshLiveQuotas')) {
+      // Run after the current collection so the next scan picks up the new settings.
       void rescan(false);
     } else if (latestSnapshot) {
       renderSnapshot(latestSnapshot, readConfig());

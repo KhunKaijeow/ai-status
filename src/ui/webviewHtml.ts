@@ -401,10 +401,12 @@ export function renderDashboardHtml(
 
     <fieldset class="settings-group">
       <legend>Local Tools</legend>
-      <label class="setting-row">
-        <input type="checkbox" data-setting="autoRefreshLiveQuotas"${config.autoRefreshLiveQuotas ? ' checked' : ''} />
-        Refresh live account quotas automatically
-      </label>
+      <div class="setting-row">
+        <span>Online account quotas: ${config.allowOnlineQuotaChecks
+          ? config.autoRefreshLiveQuotas ? 'Manual and automatic checks' : 'Manual checks'
+          : 'Disabled'}</span>
+        <button class="refresh-btn" id="openQuotaSettings" type="button">Open VS Code Settings</button>
+      </div>
       <label class="setting-row">
         <span>Refresh interval (seconds)</span>
         <input type="number" data-setting="refreshIntervalSeconds" min="10" max="3600" step="any" required value="${escapeHtml(String(config.refreshIntervalSeconds))}" />
@@ -435,6 +437,9 @@ export function renderDashboardHtml(
       vscode.postMessage({ type: 'refresh' });
     });
     window.addEventListener('message', ({ data }) => {
+    document.getElementById('openQuotaSettings')?.addEventListener('click', () => {
+      vscode.postMessage({ type: 'openQuotaSettings' });
+    });
       if (data?.type !== 'clock') return;
       const scopes = [document, ...Array.from(document.querySelectorAll('.card-details-template'), (tpl) => tpl.content)];
       for (const scope of scopes) {

@@ -160,10 +160,17 @@
           "maximum": 100,
           "description": "Quota percentage at which the status bar highlights with an error background."
         },
+        "aiStatus.allowOnlineQuotaChecks": {
+          "type": "boolean",
+          "scope": "application",
+          "default": false,
+          "description": "Allow signed-in CLI account quota requests in trusted workspaces, including when using Rescan Local Tools. This permission is read only from User Settings."
+        },
         "aiStatus.autoRefreshLiveQuotas": {
           "type": "boolean",
+          "scope": "application",
           "default": false,
-          "description": "Allow supported signed-in CLIs to check live account quota in the background, at most once every five minutes. Rescan Local Tools checks manually."
+          "description": "Check live account quotas in the background at most once every five minutes. Requires AI Status: Allow Online Quota Checks in User Settings."
         },
         "aiStatus.showUndetectedProviders": {
           "type": "boolean",

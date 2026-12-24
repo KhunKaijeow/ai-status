@@ -118,5 +118,6 @@ export interface ExtensionConfig {
   warningThresholdPercent: number;
   criticalThresholdPercent: number;
   showUndetectedProviders: boolean;
+  allowOnlineQuotaChecks?: boolean;
   autoRefreshLiveQuotas?: boolean;
 }
