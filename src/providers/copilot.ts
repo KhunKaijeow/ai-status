@@ -135,10 +135,23 @@ export const copilotProvider: UsageProvider = {
       lastActiveAt = pickLatestIso([lastActiveAt, new Date(selectedEvents.latestMtimeMs).toISOString()]);
     }
 
-    for (const { filePath: eventsPath } of selectedEvents.files) {
-      const events = await readJsonLines<RawCopilotEvent>(eventsPath, {
-        maxBytes: limits.maxFileBytes,
-      });
+    for (const entry of selectedEvents.files) {
+      const load = async (): Promise<RawCopilotEvent[]> => {
+        const events = await readJsonLines<RawCopilotEvent>(entry.filePath, { maxBytes: entry.stat.size });
+        return events.map(({ type, timestamp, data }) => ({
+          type,
+          timestamp,
+          data: data && {
+            totalPremiumRequests: data.totalPremiumRequests,
+            totalApiDurationMs: data.totalApiDurationMs,
+            outputTokens: data.outputTokens,
+            model: data.model,
+            tokenDetails: data.tokenDetails,
+            modelMetrics: data.modelMetrics,
+          },
+        }));
+      };
+      const events = await (ctx.historyCache?.read(entry, load) ?? load());
       if (events.length === 0) {
         continue;
       }

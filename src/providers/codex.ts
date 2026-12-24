@@ -63,7 +63,7 @@ function unixToIso(ts: number | null | undefined): string | undefined {
 
 async function scanRecentRollouts(
   sessionsDir: string,
-  scanLimits: ProviderContext['scanLimits']
+  { scanLimits, historyCache }: ProviderContext
 ): Promise<RolloutScanResult> {
   const files = await findFilesRecursive(sessionsDir, (p) => p.endsWith('.jsonl'), 5);
   if (files.length === 0) {
@@ -79,8 +79,15 @@ async function scanRecentRollouts(
     : new Date(selected.latestMtimeMs).toISOString();
   let recentSessionTokens: TokenUsage | undefined;
 
-  for (const { filePath, stat } of selected.files) {
-    const lines = await readJsonLines<Record<string, unknown>>(filePath, { maxBytes: stat.size });
+  for (const file of selected.files) {
+    const load = async () => {
+      const lines = await readJsonLines<Record<string, unknown>>(file.filePath, { maxBytes: file.stat.size });
+      return lines.filter((entry) =>
+        entry?.type === 'event_msg' &&
+        (entry.payload as Record<string, unknown> | undefined)?.type === 'token_count'
+      );
+    };
+    const lines = await (historyCache?.read(file, load) ?? load());
     for (let i = lines.length - 1; i >= 0; i--) {
       const entry = lines[i];
       if (entry.type !== 'event_msg') {
@@ -169,7 +176,7 @@ export const codexProvider: UsageProvider = {
     const [dirExists, dbExists, rolloutScan] = await Promise.all([
       pathExists(codexDir),
       pathExists(stateDbPath),
-      scanRecentRollouts(sessionsDir, ctx.scanLimits),
+      scanRecentRollouts(sessionsDir, ctx),
     ]);
 
     const orcaQuotas = orcaReadingsToQuotaWindows(ctx.orcaReadings.codex ?? []);

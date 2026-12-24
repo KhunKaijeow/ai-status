@@ -114,42 +114,51 @@ export const geminiProvider: UsageProvider = {
       ]);
     }
 
-    for (const { filePath } of selectedFiles.files) {
-      let finalMessages: GeminiMessage[] = [];
-      if (filePath.endsWith('.jsonl')) {
-        const lines = await readJsonLines<Record<string, unknown>>(filePath, {
-          maxBytes: limits.maxFileBytes,
-        });
-        for (const line of lines) {
-          if (typeof line.lastUpdated === 'string') {
-            lastActiveAt = pickLatestIso([lastActiveAt, line.lastUpdated]);
+    for (const entry of selectedFiles.files) {
+      const { filePath, stat } = entry;
+      const load = async () => {
+        let finalMessages: GeminiMessage[] = [];
+        let updatedAt: string | undefined;
+        if (filePath.endsWith('.jsonl')) {
+          const lines = await readJsonLines<Record<string, unknown>>(filePath, {
+            maxBytes: stat.size,
+          });
+          for (const line of lines) {
+            if (typeof line.lastUpdated === 'string') {
+              updatedAt = pickLatestIso([updatedAt, line.lastUpdated]);
+            }
+            const setObj = line.$set as Record<string, unknown> | undefined;
+            if (setObj && typeof setObj.lastUpdated === 'string') {
+              updatedAt = pickLatestIso([updatedAt, setObj.lastUpdated]);
+            }
+            const extracted = extractMessagesFromRecord(line);
+            if (setObj && Array.isArray(setObj.messages)) {
+              // $set.messages replaces the session snapshot in Gemini CLI logs
+              finalMessages = extracted;
+            } else if (extracted.length > 0) {
+              finalMessages.push(...extracted);
+            }
           }
-          const setObj = line.$set as Record<string, unknown> | undefined;
-          if (setObj && typeof setObj.lastUpdated === 'string') {
-            lastActiveAt = pickLatestIso([lastActiveAt, setObj.lastUpdated]);
-          }
-          const extracted = extractMessagesFromRecord(line);
-          if (setObj && Array.isArray(setObj.messages)) {
-            // $set.messages replaces the session snapshot in Gemini CLI logs
-            finalMessages = extracted;
-          } else if (extracted.length > 0) {
-            finalMessages.push(...extracted);
+        } else {
+          const doc = await readJsonFile<Record<string, unknown>>(filePath, {
+            maxBytes: stat.size,
+          });
+          if (doc) {
+            if (typeof doc.lastUpdated === 'string') {
+              updatedAt = doc.lastUpdated;
+            }
+            finalMessages = extractMessagesFromRecord(doc);
           }
         }
-      } else {
-        const doc = await readJsonFile<Record<string, unknown>>(filePath, {
-          maxBytes: limits.maxFileBytes,
-        });
-        if (doc) {
-          if (typeof doc.lastUpdated === 'string') {
-            lastActiveAt = pickLatestIso([lastActiveAt, doc.lastUpdated]);
-          }
-          finalMessages = extractMessagesFromRecord(doc);
-        }
-      }
+        const messages = finalMessages.map(({ timestamp, model, tokens }) => ({ timestamp, model, tokens }));
+        return messages.length || updatedAt ? [{ messages, updatedAt }] : [];
+      };
+      const [session] = await (ctx.historyCache?.read(entry, load) ?? load());
+      if (!session) continue;
+      lastActiveAt = pickLatestIso([lastActiveAt, session.updatedAt]);
 
-      totalMessages += finalMessages.length;
-      for (const msg of finalMessages) {
+      totalMessages += session.messages.length;
+      for (const msg of session.messages) {
         if (msg.timestamp) {
           lastActiveAt = pickLatestIso([lastActiveAt, msg.timestamp]);
         }

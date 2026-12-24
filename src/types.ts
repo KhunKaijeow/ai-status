@@ -111,6 +111,7 @@ export interface ProviderContext {
   querySqlite: SqliteQueryFn;
   orcaReadings: OrcaReadingsMap;
   scanLimits?: Partial<JsonlScanLimits>;
+  historyCache?: import('./utils/historyCache.js').HistoryCache;
 }
 
 export interface UsageProvider {

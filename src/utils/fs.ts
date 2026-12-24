@@ -5,6 +5,8 @@ import type { JsonlScanLimits } from '../types.js';
 
 export interface FileStatInfo {
   mtimeMs: number;
+  ctimeMs: number;
+  ino: number;
   size: number;
   isDirectory: boolean;
 }
@@ -122,6 +124,8 @@ export async function safeStat(targetPath: string): Promise<FileStatInfo | null>
     const stat = await fs.stat(targetPath);
     return {
       mtimeMs: stat.mtimeMs,
+      ctimeMs: stat.ctimeMs,
+      ino: stat.ino,
       size: stat.size,
       isDirectory: stat.isDirectory(),
     };

@@ -165,10 +165,15 @@ export const claudeProvider: UsageProvider = {
         statsCache ? 'Stats cache and newer project logs' : 'Local project logs'
       );
 
-      for (const { filePath } of selected.files) {
-        const lines = await readJsonLines<RawClaudeMessageLine>(filePath, {
-          maxBytes: limits.maxFileBytes,
-        });
+      for (const entry of selected.files) {
+        const load = async (): Promise<RawClaudeMessageLine[]> => {
+          const lines = await readJsonLines<RawClaudeMessageLine>(entry.filePath, { maxBytes: entry.stat.size });
+          return lines.map(({ timestamp, message }) => ({
+            timestamp,
+            message: message && { model: message.model, usage: message.usage },
+          }));
+        };
+        const lines = await (ctx.historyCache?.read(entry, load) ?? load());
         let sessionHasNewUsage = false;
         for (const line of lines) {
           const tsMs = line.timestamp ? Date.parse(line.timestamp) : NaN;

@@ -42,6 +42,7 @@ export interface CollectUsageOptions {
   checkSqlite?: () => Promise<SqliteAvailability>;
   enabledProviders?: ProviderId[];
   providers?: readonly UsageProvider[];
+  historyCache?: ProviderContext['historyCache'];
 }
 
 export async function collectAllUsage(options: CollectUsageOptions = {}): Promise<UsageSnapshot> {
@@ -103,6 +104,7 @@ export async function collectAllUsage(options: CollectUsageOptions = {}): Promis
         now,
         querySqlite: providerQuerySqlite,
         orcaReadings,
+        historyCache: options.historyCache,
       };
 
       try {
@@ -133,6 +135,7 @@ export async function collectAllUsage(options: CollectUsageOptions = {}): Promis
       }
     })
   );
+  options.historyCache?.finishScan();
 
   const warnings: string[] = [];
   if (sqliteAffectedProviders.size > 0) {

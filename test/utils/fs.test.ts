@@ -2,9 +2,42 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { readJsonLines, selectRecentFiles } from '../../src/utils/fs.js';
+import { readJsonLines, safeStat, selectRecentFiles } from '../../src/utils/fs.js';
+import { HistoryCache } from '../../src/utils/historyCache.js';
 
 describe('JSONL scan cap utilities', () => {
+  it('reuses unchanged history and rereads changed or removed entries', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-cache-'));
+    try {
+      const filePath = path.join(tmpDir, 'history.jsonl');
+      const cache = new HistoryCache();
+      let reads = 0;
+      const scan = async () => {
+        const stat = await safeStat(filePath);
+        const result = stat ? await cache.read({ filePath, stat }, () => {
+          reads += 1;
+          return readJsonLines(filePath);
+        }) : [];
+        cache.finishScan();
+        return result;
+      };
+      await fs.writeFile(filePath, '{"tokens":1}\n');
+      expect(await scan()).toEqual([{ tokens: 1 }]);
+      expect(await scan()).toEqual([{ tokens: 1 }]);
+      expect(reads).toBe(1);
+      await fs.writeFile(filePath, '{"tokens":100}\n');
+      expect(await scan()).toEqual([{ tokens: 100 }]);
+      await fs.unlink(filePath);
+      expect(await scan()).toEqual([]);
+      await fs.writeFile(filePath, '{"tokens":100}\n');
+      await scan();
+      cache.clear();
+      await scan();
+      expect(reads).toBe(4);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
   it('selectRecentFiles prefers most recently modified files and enforces count, per-file size, and total size caps', async () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-fs-cap-'));
     try {
