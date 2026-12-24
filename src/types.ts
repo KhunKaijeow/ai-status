@@ -97,6 +97,7 @@ export interface ProviderContext {
   querySqlite: SqliteQueryFn;
   scanLimits?: Partial<JsonlScanLimits>;
   historyCache?: import('./utils/historyCache.js').HistoryCache;
+  readLiveQuotas?: import('./utils/liveQuotas.js').ReadLiveQuotas;
 }
 
 export interface UsageProvider {
@@ -117,4 +118,5 @@ export interface ExtensionConfig {
   warningThresholdPercent: number;
   criticalThresholdPercent: number;
   showUndetectedProviders: boolean;
+  autoRefreshLiveQuotas?: boolean;
 }

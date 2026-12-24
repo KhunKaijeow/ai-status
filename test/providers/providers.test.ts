@@ -4,12 +4,44 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type { ProviderContext } from '../../src/types.js';
 import { antigravityProvider } from '../../src/providers/antigravity.js';
+import { parseAntigravityQuota } from '../../src/providers/antigravityQuota.js';
+import { LiveQuotaCache } from '../../src/utils/liveQuotas.js';
 import { geminiProvider } from '../../src/providers/gemini.js';
 import { cursorProvider } from '../../src/providers/cursor.js';
 import { opencodeProvider } from '../../src/providers/opencode.js';
 import { collectAllUsage } from '../../src/providers/index.js';
 
 describe('other local AI tool providers', () => {
+  it('reads Antigravity model-group windows without guessing at count or missing limits', async () => {
+    const quotas = parseAntigravityQuota({ status: 'SUCCESS', command: { data: { groups: [{
+      name: 'Gemini models',
+      buckets: [
+        { id: 'gemini-5h', window: '5h', remaining_fraction: 0.75, reset_time: '2027-01-01T01:00:00Z' },
+        { id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0.5 },
+        { id: 'count', remaining_count: 10 },
+        { id: 'invalid', remaining_fraction: -1 },
+      ],
+    }] } } });
+    expect(quotas).toMatchObject([
+      { id: 'gemini-5h', label: 'Gemini models 5h', windowMinutes: 300, usedPercent: 25, resetsAt: '2027-01-01T01:00:00.000Z' },
+      { id: 'gemini-weekly', windowMinutes: 10080, usedPercent: 50 },
+    ]);
+    expect(parseAntigravityQuota({ status: 'ERROR' })).toEqual([]);
+
+    const cache = new LiveQuotaCache();
+    let reads = 0;
+    const load = async () => { reads += 1; return { quotas }; };
+    const check = (mode: 'manual' | 'automatic' | 'cached', elapsed = 0) =>
+      cache.read('antigravity', load, mode, new Date(Date.parse('2027-01-01T00:57:00Z') + elapsed));
+    expect((await check('cached')).quotas).toEqual([]);
+    expect((await check('manual')).quotas).toEqual(quotas);
+    expect((await check('automatic', 60_000)).quotas).toEqual(quotas);
+    expect(reads).toBe(1);
+    expect((await check('cached', 240_000)).quotas).toEqual([quotas[1]]);
+    expect((await check('automatic', 300_000)).quotas).toEqual([quotas[1]]);
+    expect(reads).toBe(2);
+  });
+
   it('antigravityProvider reports local conversation counts without quota data', async () => {
     const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-agy-'));
     try {

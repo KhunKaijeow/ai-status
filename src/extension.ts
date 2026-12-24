@@ -7,6 +7,7 @@ import { AiStatusTreeProvider } from './ui/sidebarProvider.js';
 import { StatusBarController } from './ui/statusBar.js';
 import { HistoryCache } from './utils/historyCache.js';
 import { SqliteMetricsCache } from './utils/sqlite.js';
+import { LiveQuotaCache } from './utils/liveQuotas.js';
 
 function readConfig(): ExtensionConfig {
   const cfg = vscode.workspace.getConfiguration('aiStatus');
@@ -33,6 +34,7 @@ function readConfig(): ExtensionConfig {
     warningThresholdPercent,
     criticalThresholdPercent,
     showUndetectedProviders,
+    autoRefreshLiveQuotas: cfg.get('autoRefreshLiveQuotas', false),
   };
 }
 
@@ -41,6 +43,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const treeProvider = new AiStatusTreeProvider();
   const historyCache = new HistoryCache();
   const sqliteMetricsCache = new SqliteMetricsCache();
+  const liveQuotaCache = new LiveQuotaCache();
   let latestSnapshot: UsageSnapshot | undefined;
   let refreshInFlight: Promise<UsageSnapshot> | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -51,12 +54,17 @@ export function activate(context: vscode.ExtensionContext): void {
     dashboard.update(snapshot, config);
   };
 
-  const refresh = async (): Promise<UsageSnapshot> => {
+  const refresh = async (forceLiveQuotas = false): Promise<UsageSnapshot> => {
     if (refreshInFlight) {
       return refreshInFlight;
     }
     const config = readConfig();
-    refreshInFlight = collectAllUsage({ enabledProviders: config.enabledProviders, historyCache, sqliteMetricsCache })
+    const now = new Date();
+    const quotaMode = forceLiveQuotas ? 'manual' : config.autoRefreshLiveQuotas ? 'automatic' : 'cached';
+    refreshInFlight = collectAllUsage({
+      enabledProviders: config.enabledProviders, historyCache, sqliteMetricsCache, now,
+      readLiveQuotas: (provider, load) => liveQuotaCache.read(provider, load, quotaMode, now),
+    })
       .then((snapshot) => {
         latestSnapshot = snapshot;
         renderSnapshot(snapshot, readConfig());
@@ -76,7 +84,7 @@ export function activate(context: vscode.ExtensionContext): void {
       historyCache.clear();
       sqliteMetricsCache.clear();
     }
-    await refresh();
+    await refresh(force);
   };
   const dashboard = new DashboardPanel(rescan);
 

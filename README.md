@@ -2,7 +2,7 @@
 
 **AI Status** is a lightweight, local-first TypeScript VS Code extension that inspects AI coding tools installed on your machine and displays their token consumption, session counts, model breakdowns, and rate-limit quotas directly inside VS Code.
 
-No API keys, cloud polling, or native Node bindings are required — everything is read locally and read-only from each tool's standard local state files and SQLite databases.
+Local activity is read from each tool's files and databases. Supported account quota queries use the tool's own signed-in CLI on manual rescan or when automatic live checks are enabled.
 
 ## Features
 
@@ -18,7 +18,7 @@ No API keys, cloud polling, or native Node bindings are required — everything 
 | --- | --- | --- |
 | **Codex** | `~/.codex/state_5.sqlite`, `~/.codex/sessions/**/*.jsonl` | 5h Session & Weekly rate-limit % with reset countdown, plan type, total threads, total tokens, per-model token/thread breakdown, latest session tokens |
 | **Claude Code** | `~/.claude/stats-cache.json`, `~/.claude/projects/*/*.jsonl` | Total tokens (input, output, cache read, cache creation), sessions, messages, tool calls, estimated cost, per-model breakdown |
-| **Antigravity** | `~/.gemini/antigravity/{conversations,brain}`, `~/.gemini/antigravity-cli` | Local conversations and brain workspaces |
+| **Antigravity** | `agy usage --json` (CLI 1.5.22+), `~/.gemini/antigravity/{conversations,brain}` | Account quota windows and resets when reported, local conversations and brain workspaces |
 | **GitHub Copilot** | `~/.copilot/session-state/*/{workspace.yaml,events.jsonl}`, `~/.copilot/data.db` | Total tokens (input/output/cached), sessions, messages, premium requests, API duration, per-model requests/tokens |
 | **Gemini CLI** | `~/.gemini/tmp/*/chats/session-*.{jsonl,json}`, `~/.gemini/settings.json` | Sessions, distinct projects, messages, token & per-model totals (when recorded), last active time |
 | **Cursor** | `~/.cursor/ai-tracking/ai-code-tracking.db`, `~/.cursor/projects/*` | Scored commits, AI vs. human attributed lines, conversation summaries, tracked projects |
@@ -60,6 +60,7 @@ Open the Dashboard's **Settings** tab to edit any AI Status setting. Changes are
 | `aiStatus.showWeeklyUsage` | `true` | Show each tool's weekly quota progress in the Status Bar. |
 | `aiStatus.quotaView` | `"used"` | Show used or remaining quota in bars and summaries. Alerts continue to use the used percentage. |
 | `aiStatus.enabledProviders` | All 7 providers | Subset of providers to inspect. Use `[]` to disable all providers. |
+| `aiStatus.autoRefreshLiveQuotas` | `false` | Let supported signed-in CLIs check account quotas at most once every five minutes during background scans. Use **Rescan Local Tools** to check manually. |
 | `aiStatus.warningThresholdPercent` | `75` | Quota % threshold for warning highlight. |
 | `aiStatus.criticalThresholdPercent` | `90` | Quota % threshold for critical highlight. |
 | `aiStatus.showUndetectedProviders` | `false` | Include undetected tools in the dashboard and sidebar. |

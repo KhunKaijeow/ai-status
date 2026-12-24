@@ -149,6 +149,11 @@
           "maximum": 100,
           "description": "Quota percentage at which the status bar highlights with an error background."
         },
+        "aiStatus.autoRefreshLiveQuotas": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow supported signed-in CLIs to check live account quota in the background, at most once every five minutes. Rescan Local Tools checks manually."
+        },
         "aiStatus.showUndetectedProviders": {
           "type": "boolean",
           "default": false,

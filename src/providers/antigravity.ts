@@ -8,6 +8,7 @@ import {
   safeStat,
 } from '../utils/fs.js';
 import { formatNumber } from '../utils/format.js';
+import { readAntigravityQuota } from './antigravityQuota.js';
 
 export const antigravityProvider: UsageProvider = {
   id: 'antigravity',
@@ -31,9 +32,11 @@ export const antigravityProvider: UsageProvider = {
 
     const convDbs = convEntries.filter((name) => name.endsWith('.db'));
     const brainSessions = brainEntries.filter((name) => !name.startsWith('.'));
+    const live = await ctx.readLiveQuotas?.('antigravity', () => readAntigravityQuota(ctx.homeDir, ctx.platform));
+    const quotas = live?.quotas ?? [];
 
     const detected =
-      hasGeminiAgy || hasCli || hasAppSupport || convDbs.length > 0;
+      hasGeminiAgy || hasCli || hasAppSupport || convDbs.length > 0 || quotas.length > 0;
 
     if (!detected) {
       return {
@@ -50,6 +53,7 @@ export const antigravityProvider: UsageProvider = {
     }
 
     const dataSources: string[] = [];
+    if (quotas.length > 0) dataSources.push('agy usage --json');
     if (convDbs.length > 0 || brainSessions.length > 0) {
       dataSources.push('~/.gemini/antigravity');
     }
@@ -83,14 +87,15 @@ export const antigravityProvider: UsageProvider = {
       id: 'antigravity',
       name: 'Antigravity',
       detected: true,
-      status: summaryParts.length > 0 ? 'ok' : 'idle',
+      status: summaryParts.length > 0 || quotas.length > 0 ? 'ok' : 'idle',
       summary: summaryParts.join(' · ') || 'Installed (no usage yet)',
       sessions,
-      quotas: [],
+      quotas,
       models: [],
       extraMetrics,
       lastActiveAt: latestFileIso,
       dataSources,
+      warning: live?.warning,
     };
   },
 };

@@ -402,6 +402,10 @@ export function renderDashboardHtml(
     <fieldset class="settings-group">
       <legend>Local Tools</legend>
       <label class="setting-row">
+        <input type="checkbox" data-setting="autoRefreshLiveQuotas"${config.autoRefreshLiveQuotas ? ' checked' : ''} />
+        Refresh live account quotas automatically
+      </label>
+      <label class="setting-row">
         <span>Refresh interval (seconds)</span>
         <input type="number" data-setting="refreshIntervalSeconds" min="10" max="3600" step="any" required value="${escapeHtml(String(config.refreshIntervalSeconds))}" />
       </label>

@@ -5,6 +5,7 @@ export function isDashboardSettingUpdate(key: unknown, value: unknown): key is k
     case 'showFiveHourUsage':
     case 'showWeeklyUsage':
     case 'showUndetectedProviders':
+    case 'autoRefreshLiveQuotas':
       return typeof value === 'boolean';
     case 'statusBarMode':
       return value === 'compact' || value === 'detailed';

@@ -43,6 +43,7 @@ export interface CollectUsageOptions {
   providers?: readonly UsageProvider[];
   historyCache?: ProviderContext['historyCache'];
   sqliteMetricsCache?: SqliteMetricsCache;
+  readLiveQuotas?: ProviderContext['readLiveQuotas'];
 }
 
 export async function collectAllUsage(options: CollectUsageOptions = {}): Promise<UsageSnapshot> {
@@ -99,6 +100,7 @@ export async function collectAllUsage(options: CollectUsageOptions = {}): Promis
         now,
         querySqlite: providerQuerySqlite,
         historyCache: options.historyCache,
+        readLiveQuotas: options.readLiveQuotas,
       };
 
       try {
