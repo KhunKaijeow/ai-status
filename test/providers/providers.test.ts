@@ -1,38 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { ProviderContext } from '../../src/types.js';
 import { antigravityProvider } from '../../src/providers/antigravity.js';
 import { geminiProvider } from '../../src/providers/gemini.js';
-import { orcaProvider } from '../../src/providers/orca.js';
 import { cursorProvider } from '../../src/providers/cursor.js';
 import { opencodeProvider } from '../../src/providers/opencode.js';
 import { collectAllUsage } from '../../src/providers/index.js';
-import * as orcaReadings from '../../src/utils/orcaReadings.js';
 
 describe('other local AI tool providers', () => {
-  it('only loads Orca readings when a selected provider uses them', async () => {
-    const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-orca-selection-'));
-    const loadReadings = vi.spyOn(orcaReadings, 'loadOrcaUsageReadings').mockResolvedValue({});
-    try {
-      const options = { homeDir: tmpHome, platform: 'darwin' as const };
-      const disabled = await collectAllUsage({ ...options, enabledProviders: [] });
-      expect(disabled.tools).toEqual([]);
-
-      const localOnly = await collectAllUsage({ ...options, enabledProviders: ['gemini'] });
-      expect(localOnly.tools.map(({ id }) => id)).toEqual(['gemini']);
-      expect(loadReadings).not.toHaveBeenCalled();
-
-      await collectAllUsage({ ...options, enabledProviders: ['codex', 'claude'] });
-      expect(loadReadings).toHaveBeenCalledExactlyOnceWith(tmpHome, 'darwin');
-    } finally {
-      loadReadings.mockRestore();
-      await fs.rm(tmpHome, { recursive: true, force: true });
-    }
-  });
-
-  it('antigravityProvider combines Orca quotas and local conversation counts', async () => {
+  it('antigravityProvider reports local conversation counts without quota data', async () => {
     const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-agy-'));
     try {
       const convDir = path.join(tmpHome, '.gemini', 'antigravity', 'conversations');
@@ -47,35 +25,12 @@ describe('other local AI tool providers', () => {
         platform: 'darwin',
         now: new Date('2026-12-23T10:30:00Z'),
         querySqlite: async () => [],
-        orcaReadings: {
-          antigravity: [
-            {
-              provider: 'antigravity',
-              account: 'acct-1',
-              metric: 'gemini-5h',
-              windowMinutes: 300,
-              recordedAt: '2026-12-23T10:20:00Z',
-              usedPercent: 2,
-              resetsAt: '2026-12-23T15:20:00Z',
-            },
-            {
-              provider: 'antigravity',
-              account: 'acct-1',
-              metric: 'gemini-weekly',
-              windowMinutes: 10080,
-              recordedAt: '2026-12-23T10:20:00Z',
-              usedPercent: 34,
-              resetsAt: '2026-12-24T15:00:00Z',
-            },
-          ],
-        },
       };
 
       const result = await antigravityProvider.collect(ctx);
       expect(result.detected).toBe(true);
       expect(result.sessions).toBe(2);
-      expect(result.quotas).toHaveLength(2);
-      expect(result.quotas.find((q) => q.id === 'gemini-weekly')?.usedPercent).toBe(34);
+      expect(result.quotas).toEqual([]);
     } finally {
       await fs.rm(tmpHome, { recursive: true, force: true });
     }
@@ -113,7 +68,6 @@ describe('other local AI tool providers', () => {
         platform: 'darwin',
         now: new Date('2026-12-23T10:30:00Z'),
         querySqlite: async () => [],
-        orcaReadings: {},
       });
 
       expect(result.detected).toBe(true);
@@ -162,69 +116,12 @@ describe('other local AI tool providers', () => {
         platform: 'darwin',
         now: new Date('2026-12-23T10:30:00Z'),
         querySqlite: async () => [],
-        orcaReadings: {},
         scanLimits: { maxFiles: 2, maxFileBytes: 1024 },
       });
 
       expect(result.sessions).toBe(4);
       expect(result.tokens?.totalTokens).toBe(500);
     } finally {
-      await fs.rm(tmpHome, { recursive: true, force: true });
-    }
-  });
-
-  it('reads installed Orca stats and stops detecting Orca after removal even with retained data', async () => {
-    const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-orca-'));
-    const localAppData = path.join(tmpHome, 'AppData', 'Local');
-    const roamingAppData = path.join(tmpHome, 'AppData', 'Roaming');
-    vi.stubEnv('LOCALAPPDATA', localAppData);
-    vi.stubEnv('APPDATA', roamingAppData);
-    vi.stubEnv('ProgramFiles', path.join(tmpHome, 'Program Files'));
-    vi.stubEnv('ProgramFiles(x86)', path.join(tmpHome, 'Program Files (x86)'));
-    try {
-      const appDir = path.join(localAppData, 'Programs', 'Orca');
-      const executable = path.join(appDir, 'Orca.exe');
-      await fs.mkdir(appDir, { recursive: true });
-      await fs.writeFile(executable, 'installation fixture');
-      const orcaDir = path.join(roamingAppData, 'orca');
-      await fs.mkdir(orcaDir, { recursive: true });
-      await fs.writeFile(
-        path.join(orcaDir, 'orca-stats.json'),
-        JSON.stringify({
-          schemaVersion: 1,
-          aggregates: {
-            totalAgentsSpawned: 16,
-            totalPRsCreated: 2,
-            totalAgentTimeMs: 435_844,
-            firstEventAt: 1797994162314,
-          },
-        })
-      );
-      await fs.writeFile(path.join(orcaDir, 'agent-session-domain.db'), '');
-
-      const context: ProviderContext = {
-        homeDir: tmpHome,
-        platform: 'win32',
-        now: new Date('2026-12-23T10:30:00Z'),
-        querySqlite: async () => [{ count: 7 }] as never,
-        orcaReadings: { codex: [], antigravity: [] },
-      };
-      const result = await orcaProvider.collect(context);
-
-      expect(result.detected).toBe(true);
-      expect(result.sessions).toBe(16);
-      expect(result.extraMetrics.some((m) => m.label === 'Agent Time' && m.value === '7m 16s')).toBe(true);
-      expect(result.extraMetrics.some((m) => m.label === 'Active Sessions' && m.value === '7')).toBe(true);
-
-      await fs.unlink(executable);
-      expect(await orcaProvider.collect(context)).toMatchObject({
-        detected: false,
-        status: 'unavailable',
-        dataSources: [],
-      });
-      expect(await fs.readFile(path.join(orcaDir, 'orca-stats.json'), 'utf8')).toContain('totalAgentsSpawned');
-    } finally {
-      vi.unstubAllEnvs();
       await fs.rm(tmpHome, { recursive: true, force: true });
     }
   });
@@ -249,7 +146,6 @@ describe('other local AI tool providers', () => {
           }
           return [{ count: 3 }] as never;
         },
-        orcaReadings: {},
       });
 
       expect(cursorRes.detected).toBe(true);
@@ -272,7 +168,6 @@ describe('other local AI tool providers', () => {
           }
           return [] as never;
         },
-        orcaReadings: {},
       });
 
       expect(ocRes.detected).toBe(true);

@@ -17,7 +17,6 @@ import {
   selectRecentFiles,
 } from '../utils/fs.js';
 import { formatNumber, formatPercent, formatTokens } from '../utils/format.js';
-import { orcaReadingsToQuotaWindows } from '../utils/orcaReadings.js';
 
 interface ThreadSummaryRow extends Record<string, unknown> {
   thread_count: number;
@@ -166,7 +165,6 @@ async function scanRecentRollouts(
 export const codexProvider: UsageProvider = {
   id: 'codex',
   name: 'Codex',
-  needsOrcaReadings: true,
 
   async collect(ctx: ProviderContext): Promise<ToolUsage> {
     const codexDir = path.join(ctx.homeDir, '.codex');
@@ -179,8 +177,7 @@ export const codexProvider: UsageProvider = {
       scanRecentRollouts(sessionsDir, ctx),
     ]);
 
-    const orcaQuotas = orcaReadingsToQuotaWindows(ctx.orcaReadings.codex ?? []);
-    const detected = dirExists || dbExists || rolloutScan.rolloutCount > 0 || orcaQuotas.length > 0;
+    const detected = dirExists || dbExists || rolloutScan.rolloutCount > 0;
 
     if (!detected) {
       return {
@@ -235,10 +232,7 @@ export const codexProvider: UsageProvider = {
       dataSources.push('~/.codex/sessions/*.jsonl');
     }
 
-    const quotas = rolloutScan.quotas.length > 0 ? rolloutScan.quotas : orcaQuotas;
-    if (rolloutScan.quotas.length === 0 && orcaQuotas.length > 0) {
-      dataSources.push('orca-usage-readings.json');
-    }
+    const quotas = rolloutScan.quotas;
 
     const tokens: TokenUsage | undefined =
       totalTokens !== undefined
@@ -274,7 +268,6 @@ export const codexProvider: UsageProvider = {
     const lastActiveAt = pickLatestIso([
       dbLatestIso,
       rolloutScan.latestTimestamp,
-      ...(ctx.orcaReadings.codex ?? []).map((r) => r.recordedAt),
     ]);
 
     return {

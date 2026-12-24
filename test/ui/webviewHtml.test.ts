@@ -83,7 +83,7 @@ describe('renderDashboardHtml', () => {
     expect(html).toContain('data-setting="showUndetectedProviders" />');
     expect(html).toContain('data-provider="codex" checked');
     expect(html).toContain('data-provider="copilot" />');
-    expect(html.match(/<input type="checkbox" data-provider=/g)).toHaveLength(8);
+    expect(html.match(/<input type="checkbox" data-provider=/g)).toHaveLength(7);
     expect(html).toContain('vscode.getState()?.activeTab');
     expect(html).toContain('vscode.getState()?.selectedToolId');
     expect(html).toContain('card-compact');

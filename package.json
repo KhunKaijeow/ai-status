@@ -25,7 +25,6 @@
     "copilot",
     "gemini",
     "antigravity",
-    "orca",
     "cursor",
     "opencode"
   ],
@@ -121,7 +120,6 @@
               "antigravity",
               "copilot",
               "gemini",
-              "orca",
               "cursor",
               "opencode"
             ]
@@ -132,7 +130,6 @@
             "antigravity",
             "copilot",
             "gemini",
-            "orca",
             "cursor",
             "opencode"
           ],

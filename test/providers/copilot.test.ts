@@ -6,7 +6,7 @@ import type { ProviderContext } from '../../src/types.js';
 import { copilotProvider } from '../../src/providers/copilot.js';
 
 describe('copilotProvider', () => {
-  it('parses session.shutdown metrics, workspace count, and Orca quota readings', async () => {
+  it('parses session.shutdown metrics, workspace count and usage totals', async () => {
     const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-copilot-'));
     try {
       const s1 = path.join(tmpHome, '.copilot', 'session-state', 'sess-1');
@@ -54,19 +54,6 @@ describe('copilotProvider', () => {
         platform: 'darwin',
         now: new Date('2026-12-23T10:30:00Z'),
         querySqlite: async () => [],
-        orcaReadings: {
-          copilot: [
-            {
-              provider: 'copilot',
-              account: 'default',
-              metric: 'AIC',
-              windowMinutes: 43200,
-              recordedAt: '2026-12-23T10:00:00Z',
-              usedPercent: 5,
-              resetsAt: '2027-01-01T00:00:00Z',
-            },
-          ],
-        },
       };
 
       const result = await copilotProvider.collect(ctx);
@@ -78,7 +65,7 @@ describe('copilotProvider', () => {
       expect(result.tokens?.outputTokens).toBe(5_836);
       expect(result.tokens?.cachedInputTokens).toBe(95_488);
       expect(result.tokens?.totalTokens).toBe(115_747);
-      expect(result.quotas[0]).toMatchObject({ label: 'Premium (AIC)', usedPercent: 5 });
+      expect(result.quotas).toEqual([]);
       expect(result.models[0]).toMatchObject({
         model: 'mai-code-1.1-flash',
         requests: 9,
@@ -127,7 +114,6 @@ describe('copilotProvider', () => {
         platform: 'darwin',
         now: new Date('2026-12-23T10:30:00Z'),
         querySqlite: async () => [],
-        orcaReadings: {},
         scanLimits: { maxFiles: 2, maxFileBytes: 1024 },
       });
 

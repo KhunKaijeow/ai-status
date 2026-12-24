@@ -8,7 +8,6 @@ import type {
   UsageSnapshot,
 } from '../types.js';
 import { pathExists } from '../utils/fs.js';
-import { loadOrcaUsageReadings } from '../utils/orcaReadings.js';
 import {
   checkSqliteAvailability,
   querySqliteJsonDetailed,
@@ -23,7 +22,6 @@ import { copilotProvider } from './copilot.js';
 import { cursorProvider } from './cursor.js';
 import { geminiProvider } from './gemini.js';
 import { opencodeProvider } from './opencode.js';
-import { orcaProvider } from './orca.js';
 
 export const DEFAULT_PROVIDERS: readonly UsageProvider[] = [
   codexProvider,
@@ -31,7 +29,6 @@ export const DEFAULT_PROVIDERS: readonly UsageProvider[] = [
   antigravityProvider,
   copilotProvider,
   geminiProvider,
-  orcaProvider,
   cursorProvider,
   opencodeProvider,
 ];
@@ -60,9 +57,6 @@ export async function collectAllUsage(options: CollectUsageOptions = {}): Promis
     ? allProviders.filter((provider) => enabledSet.has(provider.id))
     : allProviders;
 
-  const orcaReadings = selected.some((provider) => provider.needsOrcaReadings)
-    ? await loadOrcaUsageReadings(homeDir, platform)
-    : {};
 
   let sqliteCheckPromise: Promise<SqliteAvailability> | undefined;
   const getSqliteAvailability = (): Promise<SqliteAvailability> => {
@@ -104,7 +98,6 @@ export async function collectAllUsage(options: CollectUsageOptions = {}): Promis
         platform,
         now,
         querySqlite: providerQuerySqlite,
-        orcaReadings,
         historyCache: options.historyCache,
       };
 

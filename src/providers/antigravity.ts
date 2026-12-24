@@ -7,13 +7,11 @@ import {
   pickLatestIso,
   safeStat,
 } from '../utils/fs.js';
-import { formatNumber, formatPercent } from '../utils/format.js';
-import { orcaReadingsToQuotaWindows } from '../utils/orcaReadings.js';
+import { formatNumber } from '../utils/format.js';
 
 export const antigravityProvider: UsageProvider = {
   id: 'antigravity',
   name: 'Antigravity',
-  needsOrcaReadings: true,
 
   async collect(ctx: ProviderContext): Promise<ToolUsage> {
     const geminiAgyDir = path.join(ctx.homeDir, '.gemini', 'antigravity');
@@ -30,14 +28,12 @@ export const antigravityProvider: UsageProvider = {
       listDirEntries(brainDir),
     ]);
 
-    const readings = ctx.orcaReadings.antigravity ?? [];
-    const quotas = orcaReadingsToQuotaWindows(readings);
 
     const convDbs = convEntries.filter((name) => name.endsWith('.db'));
     const brainSessions = brainEntries.filter((name) => !name.startsWith('.'));
 
     const detected =
-      hasGeminiAgy || hasCli || hasAppSupport || quotas.length > 0 || convDbs.length > 0;
+      hasGeminiAgy || hasCli || hasAppSupport || convDbs.length > 0;
 
     if (!detected) {
       return {
@@ -54,9 +50,6 @@ export const antigravityProvider: UsageProvider = {
     }
 
     const dataSources: string[] = [];
-    if (quotas.length > 0) {
-      dataSources.push('orca-usage-readings.json');
-    }
     if (convDbs.length > 0 || brainSessions.length > 0) {
       dataSources.push('~/.gemini/antigravity');
     }
@@ -81,18 +74,7 @@ export const antigravityProvider: UsageProvider = {
     if (brainSessions.length > 0) {
       extraMetrics.push({ label: 'Brain Workspaces', value: formatNumber(brainSessions.length) });
     }
-    const uniqueAccounts = new Set(readings.map((r) => r.account));
-    if (uniqueAccounts.size > 0) {
-      extraMetrics.push({ label: 'Tracked Accounts', value: formatNumber(uniqueAccounts.size) });
-    }
-
-    const lastActiveAt = pickLatestIso([latestFileIso, ...readings.map((r) => r.recordedAt)]);
-
-    const highestQuota = [...quotas].sort((a, b) => b.usedPercent - a.usedPercent)[0];
     const summaryParts: string[] = [];
-    if (highestQuota) {
-      summaryParts.push(`${highestQuota.label} ${formatPercent(highestQuota.usedPercent)}`);
-    }
     if (sessions) {
       summaryParts.push(`${formatNumber(sessions)} conversations`);
     }
@@ -104,10 +86,10 @@ export const antigravityProvider: UsageProvider = {
       status: summaryParts.length > 0 ? 'ok' : 'idle',
       summary: summaryParts.join(' · ') || 'Installed (no usage yet)',
       sessions,
-      quotas,
+      quotas: [],
       models: [],
       extraMetrics,
-      lastActiveAt,
+      lastActiveAt: latestFileIso,
       dataSources,
     };
   },

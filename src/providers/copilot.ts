@@ -18,8 +18,7 @@ import {
   selectRecentFiles,
   describeHistoryCoverage,
 } from '../utils/fs.js';
-import { formatDurationMs, formatNumber, formatPercent, formatTokens } from '../utils/format.js';
-import { orcaReadingsToQuotaWindows } from '../utils/orcaReadings.js';
+import { formatDurationMs, formatNumber, formatTokens } from '../utils/format.js';
 
 interface RawCopilotEvent {
   type?: string;
@@ -45,7 +44,6 @@ async function extractWorkspaceUpdatedAt(workspaceYamlPath: string): Promise<str
 export const copilotProvider: UsageProvider = {
   id: 'copilot',
   name: 'GitHub Copilot',
-  needsOrcaReadings: true,
 
   async collect(ctx: ProviderContext): Promise<ToolUsage> {
     const copilotDir = path.join(ctx.homeDir, '.copilot');
@@ -58,11 +56,9 @@ export const copilotProvider: UsageProvider = {
       listDirEntries(sessionStateDir),
     ]);
 
-    const readings = ctx.orcaReadings.copilot ?? [];
-    const quotas = orcaReadingsToQuotaWindows(readings);
 
     const sessionDirs = sessionEntries.filter((name) => !name.startsWith('.'));
-    const detected = dirExists || dbExists || sessionDirs.length > 0 || quotas.length > 0;
+    const detected = dirExists || dbExists || sessionDirs.length > 0;
 
     if (!detected) {
       return {
@@ -81,9 +77,6 @@ export const copilotProvider: UsageProvider = {
     const dataSources: string[] = [];
     if (sessionDirs.length > 0) {
       dataSources.push('~/.copilot/session-state');
-    }
-    if (quotas.length > 0) {
-      dataSources.push('orca-usage-readings.json');
     }
 
     let inputTokens = 0;
@@ -247,7 +240,6 @@ export const copilotProvider: UsageProvider = {
       }
     }
 
-    lastActiveAt = pickLatestIso([lastActiveAt, ...readings.map((r) => r.recordedAt)]);
 
     const grandTotalTokens = inputTokens + outputTokens + cachedInputTokens + cacheCreationTokens;
     const tokens: TokenUsage | undefined =
@@ -288,11 +280,7 @@ export const copilotProvider: UsageProvider = {
       extraMetrics.push({ label: 'API Time', value: formatDurationMs(totalApiDurationMs) });
     }
 
-    const primaryQuota = quotas[0];
     const summaryParts: string[] = [];
-    if (primaryQuota) {
-      summaryParts.push(`${primaryQuota.label} ${formatPercent(primaryQuota.usedPercent)}`);
-    }
     if (tokens) {
       summaryParts.push(`${formatTokens(tokens.totalTokens)} tokens`);
     }
@@ -309,7 +297,7 @@ export const copilotProvider: UsageProvider = {
       sessions: sessionDirs.length || undefined,
       messages: totalMessages || undefined,
       tokens,
-      quotas,
+      quotas: [],
       models,
       extraMetrics,
       lastActiveAt,

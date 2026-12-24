@@ -18,7 +18,6 @@ import {
   describeHistoryCoverage,
 } from '../utils/fs.js';
 import { formatNumber, formatTokens } from '../utils/format.js';
-import { orcaReadingsToQuotaWindows } from '../utils/orcaReadings.js';
 
 interface ClaudeStatsCache {
   lastComputedDate?: string;
@@ -85,7 +84,6 @@ function getOrCreateModel(
 export const claudeProvider: UsageProvider = {
   id: 'claude',
   name: 'Claude Code',
-  needsOrcaReadings: true,
 
   async collect(ctx: ProviderContext): Promise<ToolUsage> {
     const claudeDir = path.join(ctx.homeDir, '.claude');
@@ -98,8 +96,7 @@ export const claudeProvider: UsageProvider = {
       findFilesRecursive(projectsDir, (p) => p.endsWith('.jsonl'), 4),
     ]);
 
-    const orcaQuotas = orcaReadingsToQuotaWindows(ctx.orcaReadings.claude ?? []);
-    const detected = dirExists || statsCache !== null || jsonlFiles.length > 0 || orcaQuotas.length > 0;
+    const detected = dirExists || statsCache !== null || jsonlFiles.length > 0;
 
     if (!detected) {
       return {
@@ -265,9 +262,6 @@ export const claudeProvider: UsageProvider = {
     if (totalCostUsd > 0) {
       extraMetrics.push({ label: 'Estimated Cost', value: `$${totalCostUsd.toFixed(2)}` });
     }
-    if (orcaQuotas.length > 0) {
-      dataSources.push('orca-usage-readings.json');
-    }
 
     const summaryParts: string[] = [];
     if (tokens) {
@@ -284,12 +278,12 @@ export const claudeProvider: UsageProvider = {
       id: 'claude',
       name: 'Claude Code',
       detected: true,
-      status: summaryParts.length > 0 || orcaQuotas.length > 0 ? 'ok' : 'idle',
+      status: summaryParts.length > 0 ? 'ok' : 'idle',
       summary: summaryParts.join(' · ') || 'Installed (no usage yet)',
       sessions: totalSessions || undefined,
       messages: totalMessages || undefined,
       tokens,
-      quotas: orcaQuotas,
+      quotas: [],
       models,
       extraMetrics,
       lastActiveAt,

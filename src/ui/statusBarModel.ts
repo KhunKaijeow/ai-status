@@ -21,7 +21,6 @@ const GROUP_NAMES: Record<ProviderId, string> = {
   antigravity: 'Antigravity',
   copilot: 'Copilot',
   gemini: 'Gemini',
-  orca: 'Orca',
   cursor: 'Cursor',
   opencode: 'OpenCode',
 };

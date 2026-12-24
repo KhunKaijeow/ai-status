@@ -4,7 +4,6 @@ export type ProviderId =
   | 'antigravity'
   | 'copilot'
   | 'gemini'
-  | 'orca'
   | 'cursor'
   | 'opencode';
 
@@ -14,7 +13,6 @@ export const ALL_PROVIDER_IDS: readonly ProviderId[] = [
   'antigravity',
   'copilot',
   'gemini',
-  'orca',
   'cursor',
   'opencode',
 ] as const;
@@ -81,18 +79,6 @@ export interface UsageSnapshot {
   warnings?: string[];
 }
 
-export interface OrcaReadingPoint {
-  provider: string;
-  account: string;
-  metric: string;
-  windowMinutes: number;
-  recordedAt: string;
-  usedPercent: number;
-  resetsAt?: string;
-}
-
-export type OrcaReadingsMap = Record<string, OrcaReadingPoint[]>;
-
 export type SqliteQueryFn = <T extends Record<string, unknown>>(
   dbPath: string,
   sql: string
@@ -109,7 +95,6 @@ export interface ProviderContext {
   platform: NodeJS.Platform;
   now: Date;
   querySqlite: SqliteQueryFn;
-  orcaReadings: OrcaReadingsMap;
   scanLimits?: Partial<JsonlScanLimits>;
   historyCache?: import('./utils/historyCache.js').HistoryCache;
 }
@@ -117,7 +102,6 @@ export interface ProviderContext {
 export interface UsageProvider {
   readonly id: ProviderId;
   readonly name: string;
-  readonly needsOrcaReadings?: boolean;
   collect(ctx: ProviderContext): Promise<ToolUsage>;
 }
 

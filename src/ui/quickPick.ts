@@ -205,7 +205,7 @@ export async function showUsageQuickPick(
   if (detected.length === 0) {
     items.push({
       label: '$(info) No supported local AI tools detected',
-      description: 'Checked Codex, Claude Code, Antigravity, Copilot, Gemini, Orca, Cursor, OpenCode',
+      description: 'Checked Codex, Claude Code, Antigravity, Copilot, Gemini, Cursor, OpenCode',
     });
   }
 

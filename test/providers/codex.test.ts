@@ -14,7 +14,6 @@ function makeContext(
     platform: 'darwin',
     now: new Date('2026-12-23T10:30:00Z'),
     querySqlite: async () => [],
-    orcaReadings: {},
     ...overrides,
   };
 }
