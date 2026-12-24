@@ -1,3 +1,4 @@
+import { createReadStream } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import type { JsonlScanLimits } from '../types.js';
@@ -78,13 +79,26 @@ export async function readJsonLines<T = Record<string, unknown>>(
   options?: { maxBytes?: number }
 ): Promise<T[]> {
   try {
+    let raw: string;
     if (options?.maxBytes !== undefined) {
       const st = await safeStat(filePath);
       if (!st || st.isDirectory || st.size > options.maxBytes) {
         return [];
       }
+      const chunks: Buffer[] = [];
+      let bytes = 0;
+      // Read at most one extra byte to detect a file that grew after stat.
+      for await (const chunk of createReadStream(filePath, { end: options.maxBytes })) {
+        bytes += chunk.length;
+        if (bytes > options.maxBytes) {
+          return [];
+        }
+        chunks.push(chunk);
+      }
+      raw = Buffer.concat(chunks, bytes).toString('utf8');
+    } else {
+      raw = await fs.readFile(filePath, 'utf8');
     }
-    const raw = await fs.readFile(filePath, 'utf8');
     const results: T[] = [];
     for (const line of raw.split('\n')) {
       const trimmed = line.trim();

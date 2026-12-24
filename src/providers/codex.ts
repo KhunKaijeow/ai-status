@@ -13,7 +13,8 @@ import {
   pathExists,
   pickLatestIso,
   readJsonLines,
-  safeStat,
+  resolveJsonlScanLimits,
+  selectRecentFiles,
 } from '../utils/fs.js';
 import { formatNumber, formatPercent, formatTokens } from '../utils/format.js';
 import { orcaReadingsToQuotaWindows } from '../utils/orcaReadings.js';
@@ -60,31 +61,26 @@ function unixToIso(ts: number | null | undefined): string | undefined {
   return new Date(ms).toISOString();
 }
 
-async function scanRecentRollouts(sessionsDir: string): Promise<RolloutScanResult> {
+async function scanRecentRollouts(
+  sessionsDir: string,
+  scanLimits: ProviderContext['scanLimits']
+): Promise<RolloutScanResult> {
   const files = await findFilesRecursive(sessionsDir, (p) => p.endsWith('.jsonl'), 5);
   if (files.length === 0) {
     return { quotas: [], rolloutCount: 0 };
   }
 
-  const withStats = await Promise.all(
-    files.map(async (filePath) => ({
-      filePath,
-      stat: await safeStat(filePath),
-    }))
-  );
-  withStats.sort((a, b) => (b.stat?.mtimeMs ?? 0) - (a.stat?.mtimeMs ?? 0));
-
-  const recentFiles = withStats.slice(0, 12);
+  const limits = resolveJsonlScanLimits({ maxFiles: 12, ...scanLimits });
+  const selected = await selectRecentFiles(files, limits);
   let quotas: QuotaWindow[] = [];
   let plan: string | undefined;
-  let latestTimestamp: string | undefined;
+  let latestTimestamp = selected.latestMtimeMs === undefined
+    ? undefined
+    : new Date(selected.latestMtimeMs).toISOString();
   let recentSessionTokens: TokenUsage | undefined;
 
-  for (const { filePath, stat } of recentFiles) {
-    if (stat) {
-      latestTimestamp = pickLatestIso([latestTimestamp, new Date(stat.mtimeMs).toISOString()]);
-    }
-    const lines = await readJsonLines<Record<string, unknown>>(filePath);
+  for (const { filePath, stat } of selected.files) {
+    const lines = await readJsonLines<Record<string, unknown>>(filePath, { maxBytes: stat.size });
     for (let i = lines.length - 1; i >= 0; i--) {
       const entry = lines[i];
       if (entry.type !== 'event_msg') {
@@ -172,7 +168,7 @@ export const codexProvider: UsageProvider = {
     const [dirExists, dbExists, rolloutScan] = await Promise.all([
       pathExists(codexDir),
       pathExists(stateDbPath),
-      scanRecentRollouts(sessionsDir),
+      scanRecentRollouts(sessionsDir, ctx.scanLimits),
     ]);
 
     const orcaQuotas = orcaReadingsToQuotaWindows(ctx.orcaReadings.codex ?? []);
