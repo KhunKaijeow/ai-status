@@ -26,19 +26,64 @@ interface CountRow extends Record<string, unknown> {
   count: number;
 }
 
+async function isOrcaInstalled(homeDir: string, platform: NodeJS.Platform): Promise<boolean> {
+  let candidates: string[];
+  if (platform === 'win32') {
+    const localAppData = process.env.LOCALAPPDATA ?? path.join(homeDir, 'AppData', 'Local');
+    const installRoots = [
+      path.join(localAppData, 'Programs'),
+      localAppData,
+      process.env.ProgramFiles,
+      process.env['ProgramFiles(x86)'],
+    ].filter((root): root is string => Boolean(root));
+    candidates = installRoots.map((root) => path.join(root, 'Orca', 'Orca.exe'));
+  } else if (platform === 'darwin') {
+    candidates = [path.join(homeDir, 'Applications'), '/Applications'].map((root) =>
+      path.join(root, 'Orca.app', 'Contents', 'MacOS', 'Orca')
+    );
+  } else if (platform === 'linux') {
+    candidates = [
+      ...[...(process.env.PATH ?? '').split(path.delimiter), '/usr/bin', path.join(homeDir, '.local', 'bin')]
+        .filter(path.isAbsolute)
+        .map((root) => path.join(root, 'orca-ide')),
+      ...['Applications', 'Downloads'].flatMap((dir) =>
+        ['orca-linux.AppImage', 'orca-linux-arm64.AppImage'].map((name) => path.join(homeDir, dir, name))
+      ),
+    ];
+  } else {
+    return false;
+  }
+
+  const files = await Promise.all([...new Set(candidates)].map(safeStat));
+  return files.some((file) => file !== null && !file.isDirectory && file.size > 0);
+}
+
 export const orcaProvider: UsageProvider = {
   id: 'orca',
   name: 'Orca',
   needsOrcaReadings: true,
 
   async collect(ctx: ProviderContext): Promise<ToolUsage> {
+    if (!(await isOrcaInstalled(ctx.homeDir, ctx.platform))) {
+      return {
+        id: 'orca',
+        name: 'Orca',
+        detected: false,
+        status: 'unavailable',
+        summary: 'Installation not detected',
+        quotas: [],
+        models: [],
+        extraMetrics: [],
+        dataSources: [],
+      };
+    }
+
     const orcaDir = path.join(getAppSupportDir(ctx.homeDir, ctx.platform), 'orca');
     const statsPath = path.join(orcaDir, 'orca-stats.json');
     const worktreesPath = path.join(orcaDir, 'orca-usage-worktree-history.json');
     const sessionsDbPath = path.join(orcaDir, 'agent-session-domain.db');
 
-    const [dirExists, stats, worktreesDoc, dbExists, statsStat] = await Promise.all([
-      pathExists(orcaDir),
+    const [stats, worktreesDoc, dbExists, statsStat] = await Promise.all([
       readJsonFile<OrcaStatsFile>(statsPath),
       readJsonFile<OrcaWorktreesFile>(worktreesPath),
       pathExists(sessionsDbPath),
@@ -46,21 +91,6 @@ export const orcaProvider: UsageProvider = {
     ]);
 
     const trackedProviders = Object.keys(ctx.orcaReadings);
-    const detected = dirExists || stats !== null || trackedProviders.length > 0;
-
-    if (!detected) {
-      return {
-        id: 'orca',
-        name: 'Orca',
-        detected: false,
-        status: 'unavailable',
-        summary: 'Not detected',
-        quotas: [],
-        models: [],
-        extraMetrics: [],
-        dataSources: [],
-      };
-    }
 
     const dataSources: string[] = [];
     const extraMetrics: ExtraMetric[] = [];

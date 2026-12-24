@@ -57,9 +57,13 @@ export function activate(context: vscode.ExtensionContext): void {
     return refreshInFlight;
   };
 
-  const dashboard = new DashboardPanel(async () => {
+  const rescan = async (): Promise<void> => {
+    if (refreshInFlight) {
+      await refreshInFlight.catch(() => undefined);
+    }
     await refresh();
-  });
+  };
+  const dashboard = new DashboardPanel(rescan);
 
   const reschedule = (): void => {
     if (timer) {
@@ -78,7 +82,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const refreshCmd = vscode.commands.registerCommand('aiStatus.refresh', async () => {
     statusBar.setLoading();
-    await refresh();
+    await rescan();
   });
 
   const openDashboardCmd = vscode.commands.registerCommand('aiStatus.openDashboard', async () => {
@@ -97,7 +101,7 @@ export function activate(context: vscode.ExtensionContext): void {
       },
       onRefresh: async () => {
         statusBar.setLoading();
-        await refresh();
+        await rescan();
       },
     });
   });

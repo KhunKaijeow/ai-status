@@ -310,7 +310,7 @@ export function renderDashboardHtml(
       <h1>AI Status</h1>
       <div class="subtitle">Click any AI tool card to view full usage details · Updated ${escapeHtml(formatRelativeTime(snapshot.collectedAt, now))}</div>
     </div>
-    <button class="refresh-btn" id="refreshBtn" type="button">Refresh Now</button>
+    <button class="refresh-btn" id="refreshBtn" type="button">Rescan Local Tools</button>
   </header>
 
   <section class="kpi-bar">
@@ -328,7 +328,9 @@ export function renderDashboardHtml(
 
   <script nonce="${escapeHtml(options.nonce)}">
     const vscode = acquireVsCodeApi();
-    document.getElementById('refreshBtn')?.addEventListener('click', () => {
+    document.getElementById('refreshBtn')?.addEventListener('click', (event) => {
+      event.currentTarget.disabled = true;
+      event.currentTarget.textContent = 'Scanning…';
       vscode.postMessage({ type: 'refresh' });
     });
 

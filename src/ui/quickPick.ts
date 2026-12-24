@@ -152,7 +152,7 @@ export async function showUsageQuickPick(
       action: 'dashboard',
     },
     {
-      label: '$(refresh) Refresh Local Usage',
+      label: '$(refresh) Rescan Local Tools',
       description: `Updated ${formatRelativeTime(snapshot.collectedAt, now)}`,
       action: 'refresh',
     },

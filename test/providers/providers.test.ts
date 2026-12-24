@@ -173,10 +173,20 @@ describe('other local AI tool providers', () => {
     }
   });
 
-  it('orcaProvider reads orca-stats.json and active agent sessions', async () => {
+  it('reads installed Orca stats and stops detecting Orca after removal even with retained data', async () => {
     const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-orca-'));
+    const localAppData = path.join(tmpHome, 'AppData', 'Local');
+    const roamingAppData = path.join(tmpHome, 'AppData', 'Roaming');
+    vi.stubEnv('LOCALAPPDATA', localAppData);
+    vi.stubEnv('APPDATA', roamingAppData);
+    vi.stubEnv('ProgramFiles', path.join(tmpHome, 'Program Files'));
+    vi.stubEnv('ProgramFiles(x86)', path.join(tmpHome, 'Program Files (x86)'));
     try {
-      const orcaDir = path.join(tmpHome, 'Library', 'Application Support', 'orca');
+      const appDir = path.join(localAppData, 'Programs', 'Orca');
+      const executable = path.join(appDir, 'Orca.exe');
+      await fs.mkdir(appDir, { recursive: true });
+      await fs.writeFile(executable, 'installation fixture');
+      const orcaDir = path.join(roamingAppData, 'orca');
       await fs.mkdir(orcaDir, { recursive: true });
       await fs.writeFile(
         path.join(orcaDir, 'orca-stats.json'),
@@ -192,19 +202,29 @@ describe('other local AI tool providers', () => {
       );
       await fs.writeFile(path.join(orcaDir, 'agent-session-domain.db'), '');
 
-      const result = await orcaProvider.collect({
+      const context: ProviderContext = {
         homeDir: tmpHome,
-        platform: 'darwin',
+        platform: 'win32',
         now: new Date('2026-12-23T10:30:00Z'),
         querySqlite: async () => [{ count: 7 }] as never,
         orcaReadings: { codex: [], antigravity: [] },
-      });
+      };
+      const result = await orcaProvider.collect(context);
 
       expect(result.detected).toBe(true);
       expect(result.sessions).toBe(16);
       expect(result.extraMetrics.some((m) => m.label === 'Agent Time' && m.value === '7m 16s')).toBe(true);
       expect(result.extraMetrics.some((m) => m.label === 'Active Sessions' && m.value === '7')).toBe(true);
+
+      await fs.unlink(executable);
+      expect(await orcaProvider.collect(context)).toMatchObject({
+        detected: false,
+        status: 'unavailable',
+        dataSources: [],
+      });
+      expect(await fs.readFile(path.join(orcaDir, 'orca-stats.json'), 'utf8')).toContain('totalAgentsSpawned');
     } finally {
+      vi.unstubAllEnvs();
       await fs.rm(tmpHome, { recursive: true, force: true });
     }
   });

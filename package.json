@@ -48,7 +48,7 @@
       },
       {
         "command": "aiStatus.refresh",
-        "title": "Refresh Usage",
+        "title": "Rescan Local Tools",
         "category": "AI Status",
         "icon": "$(refresh)"
       }

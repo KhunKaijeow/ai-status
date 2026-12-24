@@ -21,7 +21,7 @@ const ACTIVE_GREEN = '#3fb950';
 const COL_GAP = '<td>&nbsp;&nbsp;</td>';
 const HDR_GAP = '<th>&nbsp;&nbsp;</th>';
 const ACTION_FOOTER =
-  '[$(graph) Open Dashboard](command:aiStatus.openDashboard) &nbsp;·&nbsp; [$(refresh) Refresh](command:aiStatus.refresh)';
+  '[$(graph) Open Dashboard](command:aiStatus.openDashboard) &nbsp;·&nbsp; [$(refresh) Rescan Local Tools](command:aiStatus.refresh)';
 
 function muted(text: string): string {
   return renderColoredText(text, MUTED);

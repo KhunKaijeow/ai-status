@@ -41,7 +41,7 @@ No API keys, cloud polling, or native Node bindings are required — everything 
 
 - `AI Status: Open Dashboard` (`aiStatus.openDashboard`) — Triggered when clicking the status bar item or any Explorer sidebar tool item.
 - `AI Status: Show Summary` (`aiStatus.showQuickPick`) — Opens the Quick-Pick summary menu from the Command Palette.
-- `AI Status: Refresh Usage` (`aiStatus.refresh`) — Immediately rescans all enabled local AI tools.
+- `AI Status: Rescan Local Tools` (`aiStatus.refresh`) — Checks all enabled tools again and updates the Status Bar, Explorer, and Dashboard. Also available in the Dashboard header and Explorer toolbar. Orca is detected by its application or CLI in supported locations, so retained Orca data alone does not keep it in the tool list.
 
 ## Configuration
 
