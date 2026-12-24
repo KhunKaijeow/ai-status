@@ -41,6 +41,12 @@ export function activate(context: vscode.ExtensionContext): void {
   let refreshInFlight: Promise<UsageSnapshot> | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
 
+  const renderSnapshot = (snapshot: UsageSnapshot, config: ExtensionConfig): void => {
+    statusBar.update(snapshot, config);
+    treeProvider.update(snapshot, config);
+    dashboard.update(snapshot, config);
+  };
+
   const refresh = async (): Promise<UsageSnapshot> => {
     if (refreshInFlight) {
       return refreshInFlight;
@@ -49,10 +55,7 @@ export function activate(context: vscode.ExtensionContext): void {
     refreshInFlight = collectAllUsage({ enabledProviders: config.enabledProviders })
       .then((snapshot) => {
         latestSnapshot = snapshot;
-        const currentConfig = readConfig();
-        statusBar.update(snapshot, currentConfig);
-        treeProvider.update(snapshot, currentConfig);
-        dashboard.update(snapshot, currentConfig);
+        renderSnapshot(snapshot, readConfig());
         return snapshot;
       })
       .finally(() => {
@@ -111,18 +114,16 @@ export function activate(context: vscode.ExtensionContext): void {
   });
 
   const configListener = vscode.workspace.onDidChangeConfiguration((e) => {
-    if (e.affectsConfiguration('aiStatus')) {
-      if (latestSnapshot && (e.affectsConfiguration('aiStatus.quotaView') ||
-          e.affectsConfiguration('aiStatus.showFiveHourUsage') ||
-          e.affectsConfiguration('aiStatus.showWeeklyUsage'))) {
-        statusBar.update(latestSnapshot, readConfig());
-      }
+    if (!e.affectsConfiguration('aiStatus')) return;
+
+    if (e.affectsConfiguration('aiStatus.refreshIntervalSeconds')) {
       reschedule();
-      if (refreshInFlight) {
-        void refreshInFlight.then(refresh, refresh);
-      } else {
-        void refresh();
-      }
+    }
+    if (e.affectsConfiguration('aiStatus.enabledProviders')) {
+      // Run after the current collection so the next scan picks up the new provider set.
+      void rescan();
+    } else if (latestSnapshot) {
+      renderSnapshot(latestSnapshot, readConfig());
     }
   });
 
