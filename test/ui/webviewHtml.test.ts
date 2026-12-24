@@ -6,6 +6,7 @@ import { isDashboardSettingUpdate } from '../../src/ui/dashboardSettings.js';
 const config: ExtensionConfig = {
   refreshIntervalSeconds: 60,
   statusBarMode: 'compact',
+  quotaView: 'used',
   showFiveHourUsage: true,
   showWeeklyUsage: true,
   enabledProviders: ['codex', 'claude'],
@@ -69,6 +70,8 @@ describe('renderDashboardHtml', () => {
     expect(html).toContain('data-setting="showWeeklyUsage" checked');
     expect(html).toContain("type: 'updateSetting'");
     expect(html).toContain('data-setting="statusBarMode"');
+    expect(html).toContain('data-setting="quotaView"');
+    expect(html).toContain('<option value="used" selected>');
     expect(html).toContain('<option value="compact" selected>');
     expect(html).toContain('data-setting="warningThresholdPercent" min="1" max="100" step="any" required value="75"');
     expect(html).toContain('data-setting="criticalThresholdPercent" min="1" max="100" step="any" required value="90"');
@@ -103,6 +106,16 @@ describe('renderDashboardHtml', () => {
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     // The setting lists Claude Code even though the Overview omits its card.
     expect(html).not.toContain('data-tool-id="claude"');
+
+    const remaining = renderDashboardHtml(snapshot, { ...config, quotaView: 'remaining' }, {
+      nonce: 'test-nonce-123',
+      now: new Date('2026-12-23T10:30:00Z'),
+    });
+    expect(remaining).toContain('<option value="remaining" selected>');
+    expect(remaining).toContain('Lowest Quota Remaining');
+    expect(remaining).toContain('18% left');
+    expect(remaining).toContain('(82% used');
+    expect(remaining).toContain('class="quota-fill quota-warn" style="width: 18.0%"');
   });
 
   it('renders non-intrusive notice banner and per-tool notice box when sqlite3 warnings are present', () => {
@@ -150,6 +163,8 @@ describe('dashboard settings updates', () => {
     expect(isDashboardSettingUpdate('warningThresholdPercent', 0)).toBe(false);
     expect(isDashboardSettingUpdate('criticalThresholdPercent', Number.NaN)).toBe(false);
     expect(isDashboardSettingUpdate('statusBarMode', 'other')).toBe(false);
+    expect(isDashboardSettingUpdate('quotaView', 'remaining')).toBe(true);
+    expect(isDashboardSettingUpdate('quotaView', 'other')).toBe(false);
     expect(isDashboardSettingUpdate('showWeeklyUsage', 'true')).toBe(false);
     expect(isDashboardSettingUpdate('editor.fontSize', 20)).toBe(false);
   });

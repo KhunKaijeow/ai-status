@@ -14,6 +14,7 @@ type NodeKind =
 const DEFAULT_CONFIG: ExtensionConfig = {
   refreshIntervalSeconds: 60,
   statusBarMode: 'compact',
+  quotaView: 'used',
   showFiveHourUsage: true,
   showWeeklyUsage: true,
   enabledProviders: [],
@@ -70,7 +71,7 @@ export class AiStatusTreeProvider implements vscode.TreeDataProvider<NodeKind> {
     const { tool } = element;
     // Flat hover-first items: hovering immediately shows full details without expanding nodes.
     const item = new vscode.TreeItem(tool.name, vscode.TreeItemCollapsibleState.None);
-    item.description = buildToolDescription(tool);
+    item.description = buildToolDescription(tool, this.config.quotaView);
     item.tooltip = makeMarkdownTooltip(buildToolTooltipMarkdown(tool, this.config));
     item.command = {
       command: 'aiStatus.openDashboard',

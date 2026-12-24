@@ -5,6 +5,7 @@ import { buildStatusBarItem, buildStatusBarItems } from '../../src/ui/statusBarM
 const baseConfig: ExtensionConfig = {
   refreshIntervalSeconds: 60,
   statusBarMode: 'compact',
+  quotaView: 'used',
   showFiveHourUsage: false,
   showWeeklyUsage: false,
   enabledProviders: ['codex', 'claude', 'antigravity', 'copilot'],
@@ -201,6 +202,19 @@ describe('buildStatusBarItem / buildStatusBarItems', () => {
     expect(copilot).toContain('Chat');
     expect(copilot).toContain('12%');
     expect(buildStatusBarItem(snapshot, baseConfig).text).toBe('$(dashboard) AI (4)');
+  });
+
+  it('shows remaining quota while alerts still follow used quota', () => {
+    const snapshot = makeSnapshot();
+    snapshot.tools[0].quotas[0].usedPercent = 92;
+    const model = buildStatusBarItem(snapshot, {
+      ...baseConfig, quotaView: 'remaining', showFiveHourUsage: true, showWeeklyUsage: true,
+    });
+    expect(model.severity).toBe('critical');
+    expect(model.text).toContain('AI (3) Left │ ChatGPT (Codex) 5h ▰▱▱▱▱ / Weekly ▰▰▰▰▱');
+    expect(model.ariaLabel).toContain('5-hour quota 8% remaining, weekly quota 94% remaining');
+    expect(model.tooltipMarkdown).toContain('Remaining');
+    expect(model.tooltipMarkdown).toContain('8%');
   });
 
   it('falls back cleanly to a single summary item that opens Dashboard when no tools are detected', () => {

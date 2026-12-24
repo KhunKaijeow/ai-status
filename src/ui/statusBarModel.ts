@@ -1,5 +1,5 @@
-import type { ExtensionConfig, ProviderId, QuotaWindow, ToolUsage, UsageSnapshot } from '../types.js';
-import { formatPercent, formatTokens, formatWindowLabel } from '../utils/format.js';
+import type { ExtensionConfig, ProviderId, QuotaView, QuotaWindow, ToolUsage, UsageSnapshot } from '../types.js';
+import { formatPercent, formatTokens, formatWindowLabel, quotaViewPercent } from '../utils/format.js';
 import { renderSummaryTooltipMarkdown } from './tooltipLayout.js';
 
 export type StatusBarSeverity = 'normal' | 'warning' | 'critical';
@@ -47,7 +47,8 @@ function summaryIcon(severity: StatusBarSeverity): string {
 }
 
 // VS Code status bar text supports glyphs and theme icons.
-function renderUsageBar(percent: number): string {
+function renderUsageBar(usedPercent: number, view: QuotaView): string {
+  const percent = quotaViewPercent(usedPercent, view);
   const segments = 5;
   const filled = percent <= 0 ? 0 : percent >= 100 ? segments
     : Math.max(1, Math.min(segments - 1, Math.round(percent * segments / 100)));
@@ -90,6 +91,8 @@ export function buildStatusBarItem(
   let totalTokens = 0;
   const usageLabels: string[] = [];
   const usageAriaLabels: string[] = [];
+  const view = config.quotaView;
+  const describePercent = (usedPercent: number) => `${formatPercent(quotaViewPercent(usedPercent, view))} ${view}`;
   const showGroups = config.showFiveHourUsage || config.showWeeklyUsage;
 
   for (const tool of detectedTools) {
@@ -118,20 +121,19 @@ export function buildStatusBarItem(
     const periods: string[] = [];
     const ariaPeriods: string[] = [];
     if (config.showFiveHourUsage && fiveHourPeak !== undefined) {
-      periods.push(`5h ${renderUsageBar(fiveHourPeak)}`);
-      ariaPeriods.push(`5-hour quota ${formatPercent(fiveHourPeak)} used`);
+      periods.push(`5h ${renderUsageBar(fiveHourPeak, view)}`);
+      ariaPeriods.push(`5-hour quota ${describePercent(fiveHourPeak)}`);
     }
     if (config.showWeeklyUsage && weeklyPeak !== undefined) {
-      periods.push(`Weekly ${renderUsageBar(weeklyPeak)}`);
-      ariaPeriods.push(`weekly quota ${formatPercent(weeklyPeak)} used`);
+      periods.push(`Weekly ${renderUsageBar(weeklyPeak, view)}`);
+      ariaPeriods.push(`weekly quota ${describePercent(weeklyPeak)}`);
     }
     if (showGroups && fiveHourPeak === undefined && weeklyPeak === undefined && otherToolQuota) {
       const period = otherToolQuota.windowMinutes === 43200
         ? 'Monthly'
         : formatWindowLabel(otherToolQuota.windowMinutes) || 'Quota';
-      const percent = formatPercent(otherToolQuota.usedPercent);
-      periods.push(`${period} ${renderUsageBar(otherToolQuota.usedPercent)}`);
-      ariaPeriods.push(`${period} ${percent} used`);
+      periods.push(`${period} ${renderUsageBar(otherToolQuota.usedPercent, view)}`);
+      ariaPeriods.push(`${period} ${describePercent(otherToolQuota.usedPercent)}`);
     }
     if (periods.length > 0) {
       usageLabels.push(`${GROUP_NAMES[tool.id]} ${periods.join(' / ')}`);
@@ -145,16 +147,17 @@ export function buildStatusBarItem(
   const severity = computeSeverity(globalPeak, config);
   const icon = summaryIcon(severity);
   const baseLabel = `${icon} AI (${detectedTools.length})`;
+  const quotaLabel = view === 'remaining' ? `${baseLabel} Left` : baseLabel;
 
   let text = baseLabel;
   if (usageLabels.length > 0) {
-    text = [baseLabel, ...usageLabels].join(' │ ');
+    text = [quotaLabel, ...usageLabels].join(' │ ');
   } else if (otherPeak && (
     config.statusBarMode === 'detailed' || computeSeverity(otherPeak.percent, config) !== 'normal'
   )) {
     const name = GROUP_NAMES[otherPeak.tool.id];
-    text = `${baseLabel} │ ${name} ${renderUsageBar(otherPeak.percent)}`;
-    usageAriaLabels.push(`${name}: ${formatPercent(otherPeak.percent)} used`);
+    text = `${quotaLabel} │ ${name} ${renderUsageBar(otherPeak.percent, view)}`;
+    usageAriaLabels.push(`${name}: ${describePercent(otherPeak.percent)}`);
   } else if (config.statusBarMode === 'detailed' && totalTokens > 0) {
     text = `${baseLabel} · ${formatTokens(totalTokens)}`;
   }

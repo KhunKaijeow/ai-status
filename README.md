@@ -53,6 +53,7 @@ Open the Dashboard's **Settings** tab to edit any AI Status setting. Changes are
 | `aiStatus.statusBarMode` | `"compact"` | When no enabled 5-hour or weekly usage is available inline, `"compact"` displays `AI (N)` and highlights quota alerts. `"detailed"` can also display the highest other quota or total observed tokens. |
 | `aiStatus.showFiveHourUsage` | `true` | Show each tool's 5-hour quota progress in the Status Bar. |
 | `aiStatus.showWeeklyUsage` | `true` | Show each tool's weekly quota progress in the Status Bar. |
+| `aiStatus.quotaView` | `"used"` | Show used or remaining quota in bars and summaries. Alerts continue to use the used percentage. |
 | `aiStatus.enabledProviders` | All 8 providers | Subset of providers to inspect. Use `[]` to disable all providers. Orca quota readings are loaded only when an enabled provider uses them. |
 | `aiStatus.warningThresholdPercent` | `75` | Quota % threshold for warning highlight. |
 | `aiStatus.criticalThresholdPercent` | `90` | Quota % threshold for critical highlight. |

@@ -120,9 +120,12 @@ export interface UsageProvider {
   collect(ctx: ProviderContext): Promise<ToolUsage>;
 }
 
+export type QuotaView = 'used' | 'remaining';
+
 export interface ExtensionConfig {
   refreshIntervalSeconds: number;
   statusBarMode: 'compact' | 'detailed';
+  quotaView: QuotaView;
   showFiveHourUsage: boolean;
   showWeeklyUsage: boolean;
   enabledProviders: ProviderId[];

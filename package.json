@@ -94,6 +94,13 @@
           "default": "compact",
           "description": "Controls how much quota/usage summary is shown directly in the status bar."
         },
+        "aiStatus.quotaView": {
+          "type": "string",
+          "enum": ["used", "remaining"],
+          "enumDescriptions": ["Show how much quota has been used.", "Show how much quota is still available."],
+          "default": "used",
+          "description": "Controls whether quota bars show used or remaining quota. Alerts are based on used quota."
+        },
         "aiStatus.showFiveHourUsage": {
           "type": "boolean",
           "default": true,

@@ -1,3 +1,11 @@
+import type { QuotaView } from '../types.js';
+
+export function quotaViewPercent(usedPercent: number, view: QuotaView): number {
+  if (!Number.isFinite(usedPercent)) return 0;
+  const used = Math.min(100, Math.max(0, usedPercent));
+  return view === 'remaining' ? 100 - used : used;
+}
+
 export function formatTokens(count: number): string {
   const safe = Math.max(0, Number.isFinite(count) ? count : 0);
   if (safe >= 1_000_000_000) {

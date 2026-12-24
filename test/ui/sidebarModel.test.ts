@@ -8,6 +8,7 @@ import {
 const config: ExtensionConfig = {
   refreshIntervalSeconds: 60,
   statusBarMode: 'compact',
+  quotaView: 'used',
   showFiveHourUsage: true,
   showWeeklyUsage: true,
   enabledProviders: ['codex', 'claude'],

@@ -8,6 +8,8 @@ export function isDashboardSettingUpdate(key: unknown, value: unknown): key is k
       return typeof value === 'boolean';
     case 'statusBarMode':
       return value === 'compact' || value === 'detailed';
+    case 'quotaView':
+      return value === 'used' || value === 'remaining';
     case 'enabledProviders':
       return Array.isArray(value) && value.every((id) => ALL_PROVIDER_IDS.some((provider) => provider === id))
         && new Set(value).size === value.length;

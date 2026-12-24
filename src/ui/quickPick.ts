@@ -1,11 +1,12 @@
 import * as vscode from 'vscode';
-import type { ToolUsage, UsageSnapshot } from '../types.js';
+import type { QuotaView, ToolUsage, UsageSnapshot } from '../types.js';
 import {
   formatNumber,
   formatPercent,
   formatRelativeReset,
   formatRelativeTime,
   formatTokens,
+  quotaViewPercent,
 } from '../utils/format.js';
 
 interface AiStatusQuickPickItem extends vscode.QuickPickItem {
@@ -29,11 +30,12 @@ function statusIcon(tool: ToolUsage): string {
   return tool.status === 'ok' ? '$(check)' : '$(circle-outline)';
 }
 
-function buildToolDetailLine(tool: ToolUsage, now: Date): string {
+function buildToolDetailLine(tool: ToolUsage, now: Date, view: QuotaView): string {
   const parts: string[] = [];
   for (const q of tool.quotas.slice(0, 3)) {
     const reset = formatRelativeReset(q.resetsAt, now);
-    parts.push(`${q.label}: ${formatPercent(q.usedPercent)}${reset ? ` (${reset})` : ''}`);
+    const percent = formatPercent(quotaViewPercent(q.usedPercent, view));
+    parts.push(`${q.label}: ${percent} ${view}${reset ? ` (${reset})` : ''}`);
   }
   if (tool.models.length > 0 && parts.length < 2) {
     parts.push(`Top model: ${tool.models[0].model}`);
@@ -46,6 +48,7 @@ function buildToolDetailLine(tool: ToolUsage, now: Date): string {
 
 async function showToolDetailsQuickPick(
   tool: ToolUsage,
+  view: QuotaView,
   onOpenDashboard: () => void
 ): Promise<void> {
   const now = new Date();
@@ -55,11 +58,11 @@ async function showToolDetailsQuickPick(
     items.push({ label: 'Quotas & Rate Limits', kind: vscode.QuickPickItemKind.Separator });
     for (const q of tool.quotas) {
       const reset = formatRelativeReset(q.resetsAt, now);
-      const remaining = Math.max(0, Math.round(100 - Math.min(100, Math.max(0, q.usedPercent))));
+      const otherView = view === 'remaining' ? 'used' : 'remaining';
       items.push({
         label: `$(dashboard) ${q.label}`,
-        description: `${formatPercent(q.usedPercent)} used`,
-        detail: `${remaining}% remaining${reset ? ` · Resets ${reset}` : ''}`,
+        description: `${formatPercent(quotaViewPercent(q.usedPercent, view))} ${view}`,
+        detail: `${formatPercent(quotaViewPercent(q.usedPercent, otherView))} ${otherView}${reset ? ` · Resets ${reset}` : ''}`,
       });
     }
   }
@@ -125,7 +128,7 @@ async function showToolDetailsQuickPick(
 
   const picked = await vscode.window.showQuickPick(items, {
     title: `AI Status — ${tool.name}`,
-    placeHolder: tool.summary,
+    placeHolder: tool.quotas.length && view === 'remaining' ? 'Quota and local usage details' : tool.summary,
   });
 
   if (picked?.openDashboard) {
@@ -135,6 +138,7 @@ async function showToolDetailsQuickPick(
 
 export async function showUsageQuickPick(
   snapshot: UsageSnapshot,
+  view: QuotaView,
   actions: {
     onOpenDashboard: () => void;
     onRefresh: () => Promise<void>;
@@ -174,8 +178,8 @@ export async function showUsageQuickPick(
     for (const tool of quotaTools) {
       items.push({
         label: `${statusIcon(tool)} ${tool.name}`,
-        description: tool.summary,
-        detail: buildToolDetailLine(tool, now) || undefined,
+        description: view === 'remaining' ? undefined : tool.summary,
+        detail: buildToolDetailLine(tool, now, view) || undefined,
         action: 'tool',
         tool,
       });
@@ -191,7 +195,7 @@ export async function showUsageQuickPick(
       items.push({
         label: `${statusIcon(tool)} ${tool.name}`,
         description: tool.summary,
-        detail: buildToolDetailLine(tool, now) || undefined,
+        detail: buildToolDetailLine(tool, now, view) || undefined,
         action: 'tool',
         tool,
       });
@@ -221,6 +225,6 @@ export async function showUsageQuickPick(
   } else if (picked.action === 'refresh') {
     await actions.onRefresh();
   } else if (picked.action === 'tool' && picked.tool) {
-    await showToolDetailsQuickPick(picked.tool, actions.onOpenDashboard);
+    await showToolDetailsQuickPick(picked.tool, view, actions.onOpenDashboard);
   }
 }

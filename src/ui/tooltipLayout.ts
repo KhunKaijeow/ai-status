@@ -6,6 +6,7 @@ import {
   formatRelativeTime,
   formatTokens,
   formatWindowLabel,
+  quotaViewPercent,
 } from '../utils/format.js';
 import {
   escapeHtml,
@@ -56,13 +57,14 @@ function renderQuotaRow(
     config.criticalThresholdPercent
   );
   const dot = renderColoredText('●', color);
-  const barImg = renderSvgBarImgTag(quota.usedPercent, {
+  const displayedPercent = quotaViewPercent(quota.usedPercent, config.quotaView);
+  const barImg = renderSvgBarImgTag(displayedPercent, {
     width: barWidth,
     height: 10,
     barHeight: 6,
     color,
   });
-  const pct = renderColoredText(formatPercent(quota.usedPercent), color, true);
+  const pct = renderColoredText(formatPercent(displayedPercent), color, true);
   const reset = formatRelativeReset(quota.resetsAt, now);
   const resetHtml = reset ? muted(reset) : muted('—');
   const window = quota.windowMinutes === 10080 ? 'Weekly'
@@ -110,7 +112,7 @@ export function renderSummaryTooltipMarkdown(
   const tableHeader = renderSpacedHeader([
     { label: 'Window', align: 'left' },
     { label: 'Usage', align: 'center' },
-    { label: 'Used', align: 'right' },
+    { label: config.quotaView === 'remaining' ? 'Remaining' : 'Used', align: 'right' },
     { label: 'Resets', align: 'left' },
   ]);
   const groups = detectedTools.map((tool) => {
@@ -158,7 +160,7 @@ export function renderToolTooltipMarkdown(
     const header = renderSpacedHeader([
       { label: 'Window', align: 'left' },
       { label: 'Usage', align: 'center' },
-      { label: 'Used', align: 'right' },
+      { label: config.quotaView === 'remaining' ? 'Remaining' : 'Used', align: 'right' },
       { label: 'Resets', align: 'left' },
     ]);
     const body = tool.quotas

@@ -6,6 +6,7 @@ import {
   formatRelativeReset,
   formatRelativeTime,
   formatTokens,
+  quotaViewPercent,
 } from '../utils/format.js';
 import { escapeHtml } from '../utils/svgBar.js';
 import { DASHBOARD_CSS } from './webviewStyles.js';
@@ -43,22 +44,24 @@ function cardAccentClass(tool: ToolUsage, config: ExtensionConfig): string {
 }
 
 function renderQuotaRow(quota: QuotaWindow, config: ExtensionConfig, now: Date): string {
-  const clamped = Math.min(100, Math.max(0, quota.usedPercent));
-  const remaining = Math.max(0, Math.round(100 - clamped));
+  const view = config.quotaView;
+  const displayedPercent = quotaViewPercent(quota.usedPercent, view);
+  const otherView = view === 'remaining' ? 'used' : 'remaining';
+  const alternatePercent = formatPercent(quotaViewPercent(quota.usedPercent, otherView));
   const reset = formatRelativeReset(quota.resetsAt, now);
-  const cls = quotaSeverityClass(clamped, config);
+  const cls = quotaSeverityClass(quota.usedPercent, config);
   const label = quota.accountLabel
     ? `${quota.label} (${quota.accountLabel})`
     : quota.label;
-  const meta = [`${remaining}% left`, reset ? `resets ${reset}` : ''].filter(Boolean).join(' · ');
+  const meta = [`${alternatePercent} ${otherView === 'remaining' ? 'left' : 'used'}`, reset ? `resets ${reset}` : ''].filter(Boolean).join(' · ');
 
   return `<div class="quota-row">
     <div class="quota-header">
       <span class="quota-label">${escapeHtml(label)}</span>
-      <span class="quota-value">${escapeHtml(formatPercent(clamped))} <span class="quota-meta">(${escapeHtml(meta)})</span></span>
+      <span class="quota-value">${formatPercent(displayedPercent)}${view === 'remaining' ? ' left' : ''} <span class="quota-meta">(${escapeHtml(meta)})</span></span>
     </div>
-    <div class="quota-track" role="progressbar" aria-valuenow="${Math.round(clamped)}" aria-valuemin="0" aria-valuemax="100">
-      <div class="quota-fill ${cls}" style="width: ${clamped.toFixed(1)}%"></div>
+    <div class="quota-track" role="progressbar" aria-label="${escapeHtml(label)} ${view}" aria-valuenow="${Math.round(displayedPercent)}" aria-valuemin="0" aria-valuemax="100">
+      <div class="quota-fill ${cls}" style="width: ${displayedPercent.toFixed(1)}%"></div>
     </div>
   </div>`;
 }
@@ -324,7 +327,7 @@ export function renderDashboardHtml(
     <div class="kpi"><div class="kpi-label">Detected Tools</div><div class="kpi-value">${escapeHtml(formatNumber(detectedCount))}</div></div>
     <div class="kpi"><div class="kpi-label">Observed Tokens</div><div class="kpi-value">${escapeHtml(formatTokens(totalTokens))}</div></div>
     <div class="kpi"><div class="kpi-label">Total Sessions</div><div class="kpi-value">${escapeHtml(formatNumber(totalSessions))}</div></div>
-    <div class="kpi"><div class="kpi-label">Peak Quota</div><div class="kpi-value">${escapeHtml(formatPercent(peakQuota))}</div></div>
+    <div class="kpi"><div class="kpi-label">${config.quotaView === 'remaining' ? 'Lowest Quota Remaining' : 'Peak Quota'}</div><div class="kpi-value">${snapshot.tools.some((tool) => tool.quotas.length > 0) ? formatPercent(quotaViewPercent(peakQuota, config.quotaView)) : '—'}</div></div>
   </section>
 
   <section id="detailPanel" class="detail-panel" aria-live="polite" hidden></section>
@@ -337,6 +340,13 @@ export function renderDashboardHtml(
   <section id="settingsPanel" role="tabpanel" aria-labelledby="settingsTab" tabindex="0" hidden>
     <fieldset class="settings-group">
       <legend>Status Bar</legend>
+      <label class="setting-row">
+        <span>Quota view</span>
+        <select data-setting="quotaView">
+          <option value="used"${config.quotaView === 'used' ? ' selected' : ''}>Used</option>
+          <option value="remaining"${config.quotaView === 'remaining' ? ' selected' : ''}>Remaining</option>
+        </select>
+      </label>
       <label class="setting-row">
         <span>Display mode</span>
         <select data-setting="statusBarMode">

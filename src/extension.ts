@@ -24,6 +24,7 @@ function readConfig(): ExtensionConfig {
   return {
     refreshIntervalSeconds,
     statusBarMode,
+    quotaView: cfg.get('quotaView') === 'remaining' ? 'remaining' : 'used',
     showFiveHourUsage: cfg.get('showFiveHourUsage', true),
     showWeeklyUsage: cfg.get('showWeeklyUsage', true),
     enabledProviders,
@@ -98,7 +99,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const showQuickPickCmd = vscode.commands.registerCommand('aiStatus.showQuickPick', async () => {
     const snapshot = latestSnapshot ?? (await refresh());
-    await showUsageQuickPick(snapshot, {
+    await showUsageQuickPick(snapshot, readConfig().quotaView, {
       onOpenDashboard: () => {
         dashboard.show(latestSnapshot ?? snapshot, readConfig());
       },
@@ -111,7 +112,8 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const configListener = vscode.workspace.onDidChangeConfiguration((e) => {
     if (e.affectsConfiguration('aiStatus')) {
-      if (latestSnapshot && (e.affectsConfiguration('aiStatus.showFiveHourUsage') ||
+      if (latestSnapshot && (e.affectsConfiguration('aiStatus.quotaView') ||
+          e.affectsConfiguration('aiStatus.showFiveHourUsage') ||
           e.affectsConfiguration('aiStatus.showWeeklyUsage'))) {
         statusBar.update(latestSnapshot, readConfig());
       }
