@@ -114,7 +114,7 @@ export class AiStatusTreeProvider implements vscode.TreeDataProvider<NodeKind> {
     if (this.snapshot.warnings && this.snapshot.warnings.length > 0) {
       items.push({
         kind: 'notice',
-        label: 'SQLite CLI notice',
+        label: 'SQLite notice',
         tooltip: this.snapshot.warnings.join('\n'),
       });
     }

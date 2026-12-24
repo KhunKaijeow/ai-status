@@ -66,10 +66,11 @@ export async function collectAllUsage(options: CollectUsageOptions = {}): Promis
     return sqliteCheckPromise;
   };
 
-  const sqliteAffectedProviders = new Map<ProviderId, { name: string; reason: string }>();
+  const sqliteAffectedProviders = new Map<ProviderId, { name: string; reasons: Set<string> }>();
 
   const tools = await Promise.all(
     selected.map(async (provider): Promise<ToolUsage> => {
+      const sqliteReasons = new Set<string>();
       const providerQuerySqlite: SqliteQueryFn = useCheckedSqlite
         ? async <T extends Record<string, unknown>>(dbPath: string, sql: string): Promise<T[]> => {
             if (!(await pathExists(dbPath))) {
@@ -77,8 +78,7 @@ export async function collectAllUsage(options: CollectUsageOptions = {}): Promis
             }
             const status = await getSqliteAvailability();
             if (!status.available) {
-              const reason = status.reason ?? 'sqlite3 CLI (>= 3.33) is unavailable.';
-              sqliteAffectedProviders.set(provider.id, { name: provider.name, reason });
+              sqliteReasons.add(status.reason ?? 'sqlite3 CLI (>= 3.33) is unavailable.');
               return [];
             }
             if (options.querySqlite) {
@@ -86,10 +86,10 @@ export async function collectAllUsage(options: CollectUsageOptions = {}): Promis
             }
             const result = await querySqliteJsonDetailed<T>(dbPath, sql);
             if (result.spawnError) {
-              sqliteAffectedProviders.set(provider.id, {
-                name: provider.name,
-                reason: result.spawnError,
-              });
+              sqliteReasons.add(result.spawnError);
+            }
+            if (result.queryError) {
+              sqliteReasons.add(result.queryError);
             }
             return result.rows;
           }
@@ -105,11 +105,12 @@ export async function collectAllUsage(options: CollectUsageOptions = {}): Promis
 
       try {
         const tool = await provider.collect(ctx);
-        const affected = sqliteAffectedProviders.get(provider.id);
-        if (affected && !tool.warning) {
+        if (sqliteReasons.size > 0) {
+          sqliteAffectedProviders.set(provider.id, { name: provider.name, reasons: sqliteReasons });
+          const sqliteWarning = `SQLite metrics may be incomplete (${Array.from(sqliteReasons).sort().join(' ')})`;
           return {
             ...tool,
-            warning: `SQLite metrics unavailable (${affected.reason})`,
+            warning: tool.warning ? `${tool.warning} ${sqliteWarning}` : sqliteWarning,
           };
         }
         return tool;
@@ -133,12 +134,12 @@ export async function collectAllUsage(options: CollectUsageOptions = {}): Promis
 
   const warnings: string[] = [];
   if (sqliteAffectedProviders.size > 0) {
-    const affected = Array.from(sqliteAffectedProviders.values());
-    const names = affected.map((item) => item.name).join(', ');
-    const reason = affected[0].reason;
-    warnings.push(
-      `SQLite metrics unavailable for ${names}: ${reason} Install sqlite3 >= 3.33 to enable full local DB stats.`
-    );
+    for (const provider of selected) {
+      const affected = sqliteAffectedProviders.get(provider.id);
+      if (affected) {
+        warnings.push(`SQLite metrics may be incomplete for ${affected.name}: ${Array.from(affected.reasons).sort().join(' ')}`);
+      }
+    }
   }
 
   return {

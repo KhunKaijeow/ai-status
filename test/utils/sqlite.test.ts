@@ -8,6 +8,7 @@ import {
   isSqliteVersionSupported,
   parseSqliteVersion,
   querySqliteJson,
+  querySqliteJsonDetailed,
 } from '../../src/utils/sqlite.js';
 
 describe('sqlite CLI detection and version parsing', () => {
@@ -63,6 +64,28 @@ describe('sqlite CLI detection and version parsing', () => {
 });
 
 describe('querySqliteJson', () => {
+  it('distinguishes an empty query result from malformed output and query failures', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-sqlite-result-'));
+    const dbPath = path.join(tmpDir, 'sample.sqlite');
+    try {
+      await fs.writeFile(dbPath, '');
+      const query = (execFileFn: NonNullable<Parameters<typeof querySqliteJsonDetailed>[2]>['execFileFn']) =>
+        querySqliteJsonDetailed(dbPath, 'SELECT 1;', { execFileFn });
+      expect(await query(async () => ({ stdout: '' }))).toEqual({ rows: [] });
+      expect(await query(async () => ({ stdout: 'invalid JSON' }))).toMatchObject({
+        rows: [], queryError: expect.stringContaining('invalid JSON'),
+      });
+      expect(await query(async () => {
+        throw Object.assign(new Error('query failed'), { stderr: 'no such table: threads' });
+      })).toMatchObject({ rows: [], queryError: expect.stringContaining('schema') });
+      expect(await query(async () => {
+        throw Object.assign(new Error('query timed out'), { killed: true });
+      })).toMatchObject({ rows: [], queryError: expect.stringContaining('timed out') });
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it('reads rows as parsed JSON from a real SQLite database in readonly mode when sqlite3 >= 3.33 is installed', async (ctx) => {
     const availability = await checkSqliteAvailability();
     if (!availability.available) {

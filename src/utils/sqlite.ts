@@ -36,6 +36,7 @@ export interface SqliteExecOptions {
 export interface SqliteQueryResult<T> {
   rows: T[];
   spawnError?: string;
+  queryError?: string;
 }
 
 const defaultExecFile: ExecFileLike = async (file, args, options) => {
@@ -148,13 +149,32 @@ export async function querySqliteJsonDetailed<T extends Record<string, unknown>>
     if (!trimmed) {
       return { rows: [] };
     }
-    const parsed = JSON.parse(trimmed);
-    return { rows: Array.isArray(parsed) ? (parsed as T[]) : [] };
+    const parsed: unknown = JSON.parse(trimmed);
+    if (!Array.isArray(parsed) || parsed.some((row) => !row || typeof row !== 'object' || Array.isArray(row))) {
+      return { rows: [], queryError: 'sqlite3 returned unexpected JSON rows.' };
+    }
+    return { rows: parsed as T[] };
   } catch (err) {
     if (isSpawnError(err)) {
       return { rows: [], spawnError: describeSpawnError(err) };
     }
-    return { rows: [] };
+    if (err instanceof SyntaxError) {
+      return { rows: [], queryError: 'sqlite3 returned invalid JSON.' };
+    }
+    const failure = err as { killed?: boolean; code?: string; stderr?: string } | undefined;
+    if (failure?.killed) {
+      return { rows: [], queryError: 'sqlite3 query timed out.' };
+    }
+    if (failure?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+      return { rows: [], queryError: 'sqlite3 query exceeded the output limit.' };
+    }
+    if (/no such (table|column)/i.test(failure?.stderr ?? '')) {
+      return { rows: [], queryError: 'The local SQLite database schema is unsupported.' };
+    }
+    if (/database is locked/i.test(failure?.stderr ?? '')) {
+      return { rows: [], queryError: 'The local SQLite database is locked.' };
+    }
+    return { rows: [], queryError: 'sqlite3 could not read the local database.' };
   }
 }
 

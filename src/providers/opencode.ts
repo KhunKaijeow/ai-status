@@ -12,6 +12,11 @@ interface CountRow extends Record<string, unknown> {
   count: number;
 }
 
+interface SchemaRow extends Record<string, unknown> {
+  session_table: 'session_v2' | 'session' | null;
+  message_table: 'session_message' | 'message' | null;
+}
+
 function toIso(ts: number | null | undefined): string | undefined {
   if (!ts || !Number.isFinite(ts) || ts <= 0) {
     return undefined;
@@ -53,33 +58,32 @@ export const opencodeProvider: UsageProvider = {
     let sessions = 0;
     let messages = 0;
     let latestTs: string | undefined;
+    let warning: string | undefined;
 
     if (dbExists) {
       dataSources.push('~/.local/share/opencode/opencode.db');
-      const [v2Sessions, v2Messages] = await Promise.all([
-        ctx.querySqlite<SessionRow>(
-          dbPath,
-          'SELECT count(*) AS count, max(time_updated) AS latest FROM session_v2;'
-        ),
-        ctx.querySqlite<CountRow>(dbPath, 'SELECT count(*) AS count FROM session_message;'),
-      ]);
-
-      if (v2Sessions.length > 0 || v2Messages.length > 0) {
-        sessions = Number(v2Sessions[0]?.count ?? 0);
-        latestTs = toIso(v2Sessions[0]?.latest);
-        messages = Number(v2Messages[0]?.count ?? 0);
-      } else {
-        // Fallback for older OpenCode SQLite schemas
-        const [legacySessions, legacyMessages] = await Promise.all([
-          ctx.querySqlite<SessionRow>(
-            dbPath,
-            'SELECT count(*) AS count, max(time_updated) AS latest FROM session;'
-          ),
-          ctx.querySqlite<CountRow>(dbPath, 'SELECT count(*) AS count FROM message;'),
+      const [schema] = await ctx.querySqlite<SchemaRow>(dbPath, `
+        SELECT MAX(CASE WHEN name IN ('session_v2', 'session') THEN name END) AS session_table,
+               MAX(CASE WHEN name IN ('session_message', 'message') THEN name END) AS message_table
+        FROM sqlite_master WHERE type IN ('table', 'view');
+      `);
+      if (schema) {
+        const sessionTable = schema.session_table;
+        const messageTable = schema.message_table;
+        const [sessionRows, messageRows] = await Promise.all([
+          sessionTable === 'session_v2' || sessionTable === 'session'
+            ? ctx.querySqlite<SessionRow>(dbPath, `SELECT count(*) AS count, max(time_updated) AS latest FROM ${sessionTable};`)
+            : [],
+          messageTable === 'session_message' || messageTable === 'message'
+            ? ctx.querySqlite<CountRow>(dbPath, `SELECT count(*) AS count FROM ${messageTable};`)
+            : [],
         ]);
-        sessions = Number(legacySessions[0]?.count ?? 0);
-        latestTs = toIso(legacySessions[0]?.latest);
-        messages = Number(legacyMessages[0]?.count ?? 0);
+        sessions = Number(sessionRows[0]?.count ?? 0);
+        latestTs = toIso(sessionRows[0]?.latest);
+        messages = Number(messageRows[0]?.count ?? 0);
+        if (!sessionTable || !messageTable) {
+          warning = 'The local OpenCode database is missing a supported session or message table.';
+        }
       }
     }
 
@@ -109,6 +113,7 @@ export const opencodeProvider: UsageProvider = {
       extraMetrics: [],
       lastActiveAt,
       dataSources,
+      ...(warning ? { warning } : {}),
     };
   },
 };

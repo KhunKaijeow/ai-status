@@ -220,6 +220,9 @@ describe('other local AI tool providers', () => {
         platform: 'darwin',
         now: new Date('2026-12-23T10:30:00Z'),
         querySqlite: async (_db, sql) => {
+          if (sql.includes('sqlite_master')) {
+            return [{ session_table: 'session_v2', message_table: 'session_message' }] as never;
+          }
           if (sql.includes('session_v2')) {
             return [{ count: 5, latest: 1797995000000 }] as never;
           }
