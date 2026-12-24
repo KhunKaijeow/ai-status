@@ -47,6 +47,8 @@ No API keys, cloud polling, or native Node bindings are required — everything 
 
 Background scans reuse bounded in-memory usage data from unchanged Codex, Claude Code, Copilot, and Gemini CLI session files. **Rescan Local Tools** clears the history cache before reading again.
 
+Successful SQLite query results are reused for up to five minutes while quota sources continue to refresh at the normal interval. **Rescan Local Tools** also refreshes SQLite data immediately.
+
 Open the Dashboard's **Settings** tab to edit any AI Status setting. Changes are saved to VS Code as you edit. **Rescan Local Tools** is available from either Dashboard tab.
 
 | Setting | Default | Description |

@@ -9,6 +9,7 @@ import {
   parseSqliteVersion,
   querySqliteJson,
   querySqliteJsonDetailed,
+  SqliteMetricsCache,
 } from '../../src/utils/sqlite.js';
 
 describe('sqlite CLI detection and version parsing', () => {
@@ -64,6 +65,32 @@ describe('sqlite CLI detection and version parsing', () => {
 });
 
 describe('querySqliteJson', () => {
+  it('reuses successful metrics within five minutes and retries failed queries', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-sqlite-cache-'));
+    const dbPath = path.join(tmpDir, 'sample.sqlite');
+    try {
+      await fs.writeFile(dbPath, '');
+      const cache = new SqliteMetricsCache();
+      let calls = 0;
+      const load = async () => {
+        calls += 1;
+        return calls === 2 ? { rows: [], queryError: 'locked' } : { rows: [{ count: calls }] };
+      };
+      const read = (now: number) => cache.read(dbPath, 'SELECT count(*) FROM threads;', load, now);
+      expect((await read(0)).rows).toEqual([{ count: 1 }]);
+      expect((await read(60_000)).rows).toEqual([{ count: 1 }]);
+      expect((await read(300_000)).queryError).toBe('locked');
+      expect((await read(301_000)).rows).toEqual([{ count: 3 }]);
+      cache.clear();
+      expect((await read(302_000)).rows).toEqual([{ count: 4 }]);
+      await fs.unlink(dbPath);
+      expect((await read(303_000)).rows).toEqual([]);
+      expect(calls).toBe(4);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it('distinguishes an empty query result from malformed output and query failures', async () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-sqlite-result-'));
     const dbPath = path.join(tmpDir, 'sample.sqlite');

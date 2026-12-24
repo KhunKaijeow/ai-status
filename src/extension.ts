@@ -6,6 +6,7 @@ import { showUsageQuickPick } from './ui/quickPick.js';
 import { AiStatusTreeProvider } from './ui/sidebarProvider.js';
 import { StatusBarController } from './ui/statusBar.js';
 import { HistoryCache } from './utils/historyCache.js';
+import { SqliteMetricsCache } from './utils/sqlite.js';
 
 function readConfig(): ExtensionConfig {
   const cfg = vscode.workspace.getConfiguration('aiStatus');
@@ -39,6 +40,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const statusBar = new StatusBarController();
   const treeProvider = new AiStatusTreeProvider();
   const historyCache = new HistoryCache();
+  const sqliteMetricsCache = new SqliteMetricsCache();
   let latestSnapshot: UsageSnapshot | undefined;
   let refreshInFlight: Promise<UsageSnapshot> | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -54,7 +56,7 @@ export function activate(context: vscode.ExtensionContext): void {
       return refreshInFlight;
     }
     const config = readConfig();
-    refreshInFlight = collectAllUsage({ enabledProviders: config.enabledProviders, historyCache })
+    refreshInFlight = collectAllUsage({ enabledProviders: config.enabledProviders, historyCache, sqliteMetricsCache })
       .then((snapshot) => {
         latestSnapshot = snapshot;
         renderSnapshot(snapshot, readConfig());
@@ -70,7 +72,10 @@ export function activate(context: vscode.ExtensionContext): void {
     if (refreshInFlight) {
       await refreshInFlight.catch(() => undefined);
     }
-    if (force) historyCache.clear();
+    if (force) {
+      historyCache.clear();
+      sqliteMetricsCache.clear();
+    }
     await refresh();
   };
   const dashboard = new DashboardPanel(rescan);

@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { pathExists } from './fs.js';
+import { pathExists, safeStat } from './fs.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -37,6 +37,51 @@ export interface SqliteQueryResult<T> {
   rows: T[];
   spawnError?: string;
   queryError?: string;
+}
+
+const METRICS_TTL_MS = 5 * 60 * 1000;
+const MAX_METRICS_ENTRIES = 64;
+
+export class SqliteMetricsCache {
+  private readonly entries = new Map<string, {
+    ino: number;
+    birthtimeMs: number;
+    expiresAt: number;
+    rows: Record<string, unknown>[];
+  }>();
+
+  async read<T extends Record<string, unknown>>(
+    dbPath: string,
+    sql: string,
+    load: () => Promise<SqliteQueryResult<T>>,
+    now = Date.now()
+  ): Promise<SqliteQueryResult<T>> {
+    const key = JSON.stringify([dbPath, sql]);
+    const stat = await safeStat(dbPath);
+    if (!stat || stat.isDirectory) {
+      this.entries.delete(key);
+      return { rows: [] };
+    }
+    const cached = this.entries.get(key);
+    if (cached && cached.expiresAt > now && cached.ino === stat.ino && cached.birthtimeMs === stat.birthtimeMs) {
+      return { rows: cached.rows as T[] };
+    }
+
+    this.entries.delete(key);
+    const result = await load();
+    if (!result.spawnError && !result.queryError) {
+      if (this.entries.size >= MAX_METRICS_ENTRIES) {
+        const oldest = this.entries.keys().next().value;
+        if (oldest !== undefined) this.entries.delete(oldest);
+      }
+      this.entries.set(key, { ino: stat.ino, birthtimeMs: stat.birthtimeMs, expiresAt: now + METRICS_TTL_MS, rows: result.rows });
+    }
+    return result;
+  }
+
+  clear(): void {
+    this.entries.clear();
+  }
 }
 
 const defaultExecFile: ExecFileLike = async (file, args, options) => {

@@ -13,6 +13,8 @@ import {
   checkSqliteAvailability,
   querySqliteJsonDetailed,
   type SqliteAvailability,
+  type SqliteMetricsCache,
+  type SqliteQueryResult,
 } from '../utils/sqlite.js';
 import { antigravityProvider } from './antigravity.js';
 import { claudeProvider } from './claude.js';
@@ -43,6 +45,7 @@ export interface CollectUsageOptions {
   enabledProviders?: ProviderId[];
   providers?: readonly UsageProvider[];
   historyCache?: ProviderContext['historyCache'];
+  sqliteMetricsCache?: SqliteMetricsCache;
 }
 
 export async function collectAllUsage(options: CollectUsageOptions = {}): Promise<UsageSnapshot> {
@@ -76,18 +79,16 @@ export async function collectAllUsage(options: CollectUsageOptions = {}): Promis
       const sqliteReasons = new Set<string>();
       const providerQuerySqlite: SqliteQueryFn = useCheckedSqlite
         ? async <T extends Record<string, unknown>>(dbPath: string, sql: string): Promise<T[]> => {
-            if (!(await pathExists(dbPath))) {
-              return [];
-            }
-            const status = await getSqliteAvailability();
-            if (!status.available) {
-              sqliteReasons.add(status.reason ?? 'sqlite3 CLI (>= 3.33) is unavailable.');
-              return [];
-            }
-            if (options.querySqlite) {
-              return options.querySqlite<T>(dbPath, sql);
-            }
-            const result = await querySqliteJsonDetailed<T>(dbPath, sql);
+            const load = async (): Promise<SqliteQueryResult<T>> => {
+              if (!(await pathExists(dbPath))) return { rows: [] };
+              const status = await getSqliteAvailability();
+              if (!status.available) {
+                return { rows: [], spawnError: status.reason ?? 'sqlite3 CLI (>= 3.33) is unavailable.' };
+              }
+              if (options.querySqlite) return { rows: await options.querySqlite<T>(dbPath, sql) };
+              return querySqliteJsonDetailed<T>(dbPath, sql);
+            };
+            const result = await (options.sqliteMetricsCache?.read(dbPath, sql, load) ?? load());
             if (result.spawnError) {
               sqliteReasons.add(result.spawnError);
             }
