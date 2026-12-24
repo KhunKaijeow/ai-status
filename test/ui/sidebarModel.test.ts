@@ -8,6 +8,8 @@ import {
 const config: ExtensionConfig = {
   refreshIntervalSeconds: 60,
   statusBarMode: 'compact',
+  showFiveHourUsage: true,
+  showWeeklyUsage: true,
   enabledProviders: ['codex', 'claude'],
   warningThresholdPercent: 75,
   criticalThresholdPercent: 90,

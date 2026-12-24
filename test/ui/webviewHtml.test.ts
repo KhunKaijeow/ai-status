@@ -6,6 +6,8 @@ const config: ExtensionConfig = {
   refreshIntervalSeconds: 60,
   statusBarMode: 'compact',
   enabledProviders: ['codex', 'claude'],
+  showFiveHourUsage: true,
+  showWeeklyUsage: true,
   warningThresholdPercent: 75,
   criticalThresholdPercent: 90,
   showUndetectedProviders: false,

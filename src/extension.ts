@@ -24,6 +24,8 @@ function readConfig(): ExtensionConfig {
   return {
     refreshIntervalSeconds,
     statusBarMode,
+    showFiveHourUsage: cfg.get('showFiveHourUsage', true),
+    showWeeklyUsage: cfg.get('showWeeklyUsage', true),
     enabledProviders,
     warningThresholdPercent,
     criticalThresholdPercent,
@@ -46,9 +48,10 @@ export function activate(context: vscode.ExtensionContext): void {
     refreshInFlight = collectAllUsage({ enabledProviders: config.enabledProviders })
       .then((snapshot) => {
         latestSnapshot = snapshot;
-        statusBar.update(snapshot, config);
-        treeProvider.update(snapshot, config);
-        dashboard.update(snapshot, config);
+        const currentConfig = readConfig();
+        statusBar.update(snapshot, currentConfig);
+        treeProvider.update(snapshot, currentConfig);
+        dashboard.update(snapshot, currentConfig);
         return snapshot;
       })
       .finally(() => {
@@ -108,6 +111,10 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const configListener = vscode.workspace.onDidChangeConfiguration((e) => {
     if (e.affectsConfiguration('aiStatus')) {
+      if (latestSnapshot && (e.affectsConfiguration('aiStatus.showFiveHourUsage') ||
+          e.affectsConfiguration('aiStatus.showWeeklyUsage'))) {
+        statusBar.update(latestSnapshot, readConfig());
+      }
       reschedule();
       if (refreshInFlight) {
         void refreshInFlight.then(refresh, refresh);

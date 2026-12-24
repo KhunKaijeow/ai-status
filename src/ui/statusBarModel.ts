@@ -1,6 +1,5 @@
-import type { ExtensionConfig, ProviderId, ToolUsage, UsageSnapshot } from '../types.js';
-import { formatPercent, formatTokens } from '../utils/format.js';
-import { getPeakQuota } from './sidebarModel.js';
+import type { ExtensionConfig, ProviderId, QuotaWindow, ToolUsage, UsageSnapshot } from '../types.js';
+import { formatPercent, formatTokens, formatWindowLabel } from '../utils/format.js';
 import { renderSummaryTooltipMarkdown } from './tooltipLayout.js';
 
 export type StatusBarSeverity = 'normal' | 'warning' | 'critical';
@@ -16,10 +15,10 @@ export interface StatusBarItemModel {
   priority: number;
 }
 
-const SHORT_NAMES: Record<ProviderId, string> = {
-  codex: 'Codex',
+const GROUP_NAMES: Record<ProviderId, string> = {
+  codex: 'ChatGPT (Codex)',
   claude: 'Claude',
-  antigravity: 'Agy',
+  antigravity: 'Antigravity',
   copilot: 'Copilot',
   gemini: 'Gemini',
   orca: 'Orca',
@@ -47,6 +46,25 @@ function summaryIcon(severity: StatusBarSeverity): string {
   return '$(dashboard)';
 }
 
+// VS Code status bar text supports glyphs and theme icons.
+function renderUsageBar(percent: number): string {
+  const segments = 5;
+  const filled = percent <= 0 ? 0 : percent >= 100 ? segments
+    : Math.max(1, Math.min(segments - 1, Math.round(percent * segments / 100)));
+  return '▰'.repeat(filled) + '▱'.repeat(segments - filled);
+}
+
+function getQuotaPeriod(quota: QuotaWindow): '5h' | 'weekly' | undefined {
+  if (quota.windowMinutes !== undefined) {
+    if (quota.windowMinutes === 300) return '5h';
+    if (quota.windowMinutes === 10080) return 'weekly';
+    return undefined;
+  }
+  if (/\b5h\b/i.test(quota.label)) return '5h';
+  if (/\bweekly\b/i.test(quota.label)) return 'weekly';
+  return undefined;
+}
+
 export function buildStatusBarItem(
   snapshot: UsageSnapshot,
   config: ExtensionConfig,
@@ -68,14 +86,56 @@ export function buildStatusBarItem(
   }
 
   let globalPeak = 0;
-  let peakTool: ToolUsage | undefined;
+  let otherPeak: { tool: ToolUsage; percent: number } | undefined;
   let totalTokens = 0;
+  const usageLabels: string[] = [];
+  const usageAriaLabels: string[] = [];
+  const showGroups = config.showFiveHourUsage || config.showWeeklyUsage;
 
   for (const tool of detectedTools) {
-    const peak = getPeakQuota(tool);
-    if (peak && (!peakTool || peak.usedPercent > globalPeak)) {
-      globalPeak = peak.usedPercent;
-      peakTool = tool;
+    let fiveHourPeak: number | undefined;
+    let weeklyPeak: number | undefined;
+    let otherToolQuota: QuotaWindow | undefined;
+    for (const quota of tool.quotas) {
+      const percent = quota.usedPercent;
+      if (!Number.isFinite(percent)) continue;
+      globalPeak = Math.max(globalPeak, percent);
+      const period = getQuotaPeriod(quota);
+      if (period === '5h') {
+        fiveHourPeak = Math.max(fiveHourPeak ?? 0, percent);
+      } else if (period === 'weekly') {
+        weeklyPeak = Math.max(weeklyPeak ?? 0, percent);
+      } else {
+        if (!otherToolQuota || percent > otherToolQuota.usedPercent) {
+          otherToolQuota = quota;
+        }
+        if (!otherPeak || percent > otherPeak.percent) {
+          otherPeak = { tool, percent };
+        }
+      }
+    }
+
+    const periods: string[] = [];
+    const ariaPeriods: string[] = [];
+    if (config.showFiveHourUsage && fiveHourPeak !== undefined) {
+      periods.push(`5h ${renderUsageBar(fiveHourPeak)}`);
+      ariaPeriods.push(`5-hour quota ${formatPercent(fiveHourPeak)} used`);
+    }
+    if (config.showWeeklyUsage && weeklyPeak !== undefined) {
+      periods.push(`Weekly ${renderUsageBar(weeklyPeak)}`);
+      ariaPeriods.push(`weekly quota ${formatPercent(weeklyPeak)} used`);
+    }
+    if (showGroups && fiveHourPeak === undefined && weeklyPeak === undefined && otherToolQuota) {
+      const period = otherToolQuota.windowMinutes === 43200
+        ? 'Monthly'
+        : formatWindowLabel(otherToolQuota.windowMinutes) || 'Quota';
+      const percent = formatPercent(otherToolQuota.usedPercent);
+      periods.push(`${period} ${renderUsageBar(otherToolQuota.usedPercent)}`);
+      ariaPeriods.push(`${period} ${percent} used`);
+    }
+    if (periods.length > 0) {
+      usageLabels.push(`${GROUP_NAMES[tool.id]} ${periods.join(' / ')}`);
+      usageAriaLabels.push(`${GROUP_NAMES[tool.id]}: ${ariaPeriods.join(', ')}`);
     }
     if (tool.tokens && tool.tokens.totalTokens > 0) {
       totalTokens += tool.tokens.totalTokens;
@@ -87,21 +147,23 @@ export function buildStatusBarItem(
   const baseLabel = `${icon} AI (${detectedTools.length})`;
 
   let text = baseLabel;
-  if (severity !== 'normal') {
-    text = `${baseLabel} · ${formatPercent(globalPeak)}`;
-  } else if (config.statusBarMode === 'detailed') {
-    if (peakTool) {
-      text = `${baseLabel} · ${SHORT_NAMES[peakTool.id]} ${formatPercent(globalPeak)}`;
-    } else if (totalTokens > 0) {
-      text = `${baseLabel} · ${formatTokens(totalTokens)}`;
-    }
+  if (usageLabels.length > 0) {
+    text = [baseLabel, ...usageLabels].join(' │ ');
+  } else if (otherPeak && (
+    config.statusBarMode === 'detailed' || computeSeverity(otherPeak.percent, config) !== 'normal'
+  )) {
+    const name = GROUP_NAMES[otherPeak.tool.id];
+    text = `${baseLabel} │ ${name} ${renderUsageBar(otherPeak.percent)}`;
+    usageAriaLabels.push(`${name}: ${formatPercent(otherPeak.percent)} used`);
+  } else if (config.statusBarMode === 'detailed' && totalTokens > 0) {
+    text = `${baseLabel} · ${formatTokens(totalTokens)}`;
   }
 
   return {
     id: 'summary',
     name: 'AI Status',
     text,
-    ariaLabel: `AI Status: ${detectedTools.length} local tool${detectedTools.length === 1 ? '' : 's'} detected`,
+    ariaLabel: [`AI Status: ${detectedTools.length} local tool${detectedTools.length === 1 ? '' : 's'} detected`, ...usageAriaLabels].join('. '),
     severity,
     tooltipMarkdown: renderSummaryTooltipMarkdown(detectedTools, snapshot, config, now),
     command: 'aiStatus.openDashboard',

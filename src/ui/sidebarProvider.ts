@@ -14,6 +14,8 @@ type NodeKind =
 const DEFAULT_CONFIG: ExtensionConfig = {
   refreshIntervalSeconds: 60,
   statusBarMode: 'compact',
+  showFiveHourUsage: true,
+  showWeeklyUsage: true,
   enabledProviders: [],
   warningThresholdPercent: 75,
   criticalThresholdPercent: 90,

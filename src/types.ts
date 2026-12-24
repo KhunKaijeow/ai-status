@@ -123,6 +123,8 @@ export interface UsageProvider {
 export interface ExtensionConfig {
   refreshIntervalSeconds: number;
   statusBarMode: 'compact' | 'detailed';
+  showFiveHourUsage: boolean;
+  showWeeklyUsage: boolean;
   enabledProviders: ProviderId[];
   warningThresholdPercent: number;
   criticalThresholdPercent: number;

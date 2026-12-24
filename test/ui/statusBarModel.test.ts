@@ -5,6 +5,8 @@ import { buildStatusBarItem, buildStatusBarItems } from '../../src/ui/statusBarM
 const baseConfig: ExtensionConfig = {
   refreshIntervalSeconds: 60,
   statusBarMode: 'compact',
+  showFiveHourUsage: false,
+  showWeeklyUsage: false,
   enabledProviders: ['codex', 'claude', 'antigravity', 'copilot'],
   warningThresholdPercent: 75,
   criticalThresholdPercent: 90,
@@ -82,7 +84,7 @@ function makeSnapshot(overrides: Partial<UsageSnapshot> = {}): UsageSnapshot {
 }
 
 describe('buildStatusBarItem / buildStatusBarItems', () => {
-  it('combines all AI tools into a single Status Bar item that opens Dashboard on click and shows a short 1-row-per-AI hover summary', () => {
+  it('opens the Dashboard on click and groups all reported quota windows in the hover', () => {
     const items = buildStatusBarItems(
       makeSnapshot(),
       baseConfig,
@@ -98,10 +100,9 @@ describe('buildStatusBarItem / buildStatusBarItems', () => {
     expect(item.ariaLabel).toBe('AI Status: 3 local tools detected');
     expect(item.command).toBe('aiStatus.openDashboard');
 
-    // Short concise summary: one compact row per AI tool with crisp SVG bar and key %/metric
     expect(item.tooltipMarkdown).toContain('<table>');
     expect(item.tooltipMarkdown).toContain('&nbsp;&nbsp;');
-    expect(item.tooltipMarkdown).toContain('Codex');
+    expect(item.tooltipMarkdown).toContain('**ChatGPT (Codex)**');
     expect(item.tooltipMarkdown).toContain('14%');
     expect(item.tooltipMarkdown).toContain('502.6M tok');
     expect(item.tooltipMarkdown).toContain('in 4h');
@@ -111,16 +112,21 @@ describe('buildStatusBarItem / buildStatusBarItems', () => {
     expect(item.tooltipMarkdown).toContain('610K tok');
     expect(item.tooltipMarkdown).toContain('<img src="data:image/svg+xml;base64,');
     expect(item.tooltipMarkdown).toContain('command:aiStatus.openDashboard');
-    // Should stay concise (1 row per AI, not expanding secondary quota windows into a wall of text)
-    const trMatches = item.tooltipMarkdown.match(/<tr>/g) ?? [];
-    // 1 header row + 3 AI tool rows = 4 rows total
-    expect(trMatches).toHaveLength(4);
-    expect(item.tooltipMarkdown).not.toContain('Weekly');
+    const sections = item.tooltipMarkdown.split('\n\n---\n\n');
+    const codex = sections.find((section) => section.includes('**ChatGPT (Codex)**'));
+    expect(codex).toContain('5h Session');
+    expect(codex).toContain('Weekly');
+    expect(codex).toContain('6%');
+    const antigravity = sections.find((section) => section.includes('**Antigravity**'));
+    expect(antigravity).toContain('Gemini Weekly');
+    expect(antigravity).toContain('34%');
   });
 
   it('keeps a single Status Bar item in detailed mode with concise peak quota inline', () => {
+    const snapshot = makeSnapshot();
+    snapshot.tools[1].quotas[0].windowMinutes = 43200;
     const items = buildStatusBarItems(
-      makeSnapshot(),
+      snapshot,
       { ...baseConfig, statusBarMode: 'detailed' },
       new Date('2026-12-23T10:30:00Z')
     );
@@ -128,25 +134,73 @@ describe('buildStatusBarItem / buildStatusBarItems', () => {
     expect(items).toHaveLength(1);
     expect(items[0].id).toBe('summary');
     expect(items[0].command).toBe('aiStatus.openDashboard');
-    expect(items[0].text).toBe('$(dashboard) AI (3) · Agy 34%');
+    expect(items[0].text).toBe('$(dashboard) AI (3) │ Antigravity ▰▰▱▱▱');
     expect(items[0].tooltipMarkdown).toContain('Claude Code');
     expect(items[0].tooltipMarkdown).toContain('Codex');
   });
 
-  it('escalates single-item severity, icon, and peak badge when quota exceeds thresholds', () => {
+  it('still escalates the severity and icon when an inline quota is disabled', () => {
     const warnSnap = makeSnapshot();
     warnSnap.tools[0].quotas[0].usedPercent = 80;
     const warnItem = buildStatusBarItem(warnSnap, baseConfig, new Date('2026-12-23T10:30:00Z'));
     expect(warnItem.severity).toBe('warning');
-    expect(warnItem.text).toBe('$(warning) AI (3) · 80%');
+    expect(warnItem.text).toBe('$(warning) AI (3)');
     expect(warnItem.tooltipMarkdown).toContain('#d29922');
 
     const critSnap = makeSnapshot();
     critSnap.tools[0].quotas[0].usedPercent = 94;
     const critItem = buildStatusBarItem(critSnap, baseConfig, new Date('2026-12-23T10:30:00Z'));
     expect(critItem.severity).toBe('critical');
-    expect(critItem.text).toBe('$(error) AI (3) · 94%');
+    expect(critItem.text).toBe('$(error) AI (3)');
     expect(critItem.tooltipMarkdown).toContain('#f85149');
+  });
+
+  it('shows the highest matching usage per tool and supports independent window toggles', () => {
+    const snapshot = makeSnapshot();
+    snapshot.tools[0].quotas[0].windowMinutes = 300;
+    snapshot.tools[0].quotas.push(
+      { id: 'second-session', label: 'Second session', windowMinutes: 300, usedPercent: 21 },
+      { id: 'daily', label: 'Daily', windowMinutes: 1440, usedPercent: 60 }
+    );
+    snapshot.tools[1].quotas.push(
+      { id: 'gemini-5h', label: 'Gemini 5h', windowMinutes: 300, usedPercent: 0 }
+    );
+
+    const both = buildStatusBarItem(snapshot, {
+      ...baseConfig, showFiveHourUsage: true, showWeeklyUsage: true,
+    });
+    expect(both.text).toBe('$(dashboard) AI (3) │ ChatGPT (Codex) 5h ▰▱▱▱▱ / Weekly ▰▱▱▱▱ │ Antigravity 5h ▱▱▱▱▱ / Weekly ▰▰▱▱▱');
+    expect(both.ariaLabel).toContain('Antigravity: 5-hour quota 0% used, weekly quota 34% used');
+    expect(both.tooltipMarkdown).toContain('Second session');
+    expect(both.tooltipMarkdown).toContain('21%');
+
+    const fiveHour = buildStatusBarItem(snapshot, { ...baseConfig, showFiveHourUsage: true });
+    expect(fiveHour.text).toBe('$(dashboard) AI (3) │ ChatGPT (Codex) 5h ▰▱▱▱▱ │ Antigravity 5h ▱▱▱▱▱');
+
+    const weekly = buildStatusBarItem(snapshot, { ...baseConfig, showWeeklyUsage: true });
+    expect(weekly.text).toBe('$(dashboard) AI (3) │ ChatGPT (Codex) Weekly ▰▱▱▱▱ │ Antigravity Weekly ▰▰▱▱▱');
+    expect(weekly.tooltipMarkdown).toContain('60%');
+  });
+
+  it('gives Copilot a separate group when its reported quota is monthly', () => {
+    const snapshot = makeSnapshot();
+    snapshot.tools.push({
+      id: 'copilot', name: 'GitHub Copilot', detected: true, status: 'ok',
+      summary: 'Premium requests', models: [], extraMetrics: [], dataSources: [],
+      quotas: [
+        { id: 'AIC', label: 'Premium (AIC)', windowMinutes: 43200, usedPercent: 22 },
+        { id: 'Chat', label: 'Chat', windowMinutes: 43200, usedPercent: 12 },
+      ],
+    });
+    const item = buildStatusBarItem(snapshot, { ...baseConfig, showWeeklyUsage: true });
+    expect(item.text).toBe('$(dashboard) AI (4) │ ChatGPT (Codex) Weekly ▰▱▱▱▱ │ Antigravity Weekly ▰▰▱▱▱ │ Copilot Monthly ▰▱▱▱▱');
+    const copilot = item.tooltipMarkdown.split('\n\n---\n\n').find((section) => section.includes('**GitHub Copilot**'));
+    expect(copilot).toContain('Premium (AIC)');
+    expect(copilot).toContain('Monthly');
+    expect(copilot).toContain('22%');
+    expect(copilot).toContain('Chat');
+    expect(copilot).toContain('12%');
+    expect(buildStatusBarItem(snapshot, baseConfig).text).toBe('$(dashboard) AI (4)');
   });
 
   it('falls back cleanly to a single summary item that opens Dashboard when no tools are detected', () => {

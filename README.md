@@ -6,7 +6,7 @@ No API keys, cloud polling, or native Node bindings are required — everything 
 
 ## Features
 
-- **Single Status Bar Item (Short Hover + Click to Open Dashboard)**: Displays one compact summary item (`AI (N)`, or `AI (N) · <Tool> <pct>` in `detailed` mode) that highlights with warning (`≥ 75%`) and critical (`≥ 90%`) backgrounds when a quota crosses your thresholds. Hovering opens a concise 1-row-per-AI tooltip with SVG progress bars, peak usage, and quick actions; clicking opens the Dashboard directly.
+- **Status Bar Usage Groups**: Shows quota progress as five-segment bars such as `▰▱▱▱▱`, grouped by tool with `│` separators. The 5-hour and weekly settings control inline display. Hover to see every reported window grouped by tool, with its percentage and reset time when available. Click to open the Dashboard.
 - **Click-to-Detail Webview Dashboard (`AI Status: Open Dashboard`)**: Groups Quota-Tracked and Local Activity tools into compact cards. Click any card (or press `Enter` / `Space`) to expand its full-width inline detail panel with rounded CSS quota bars, stacked token breakdown bars, and per-model usage bars; click again, click **Close**, or press `Escape` to dismiss.
 - **Explorer Sidebar (`AI Status`)**: Flat list of detected AI tools in the Explorer view — hover any tool item to inspect its complete per-tool breakdown, quota bars, and model shares without expanding nested tree nodes, or click to open the Dashboard.
 - **Quick-Pick Summary (`AI Status: Show Summary`)**: Keyboard-friendly Command Palette menu with drill-down into quotas, tokens, models, and local data sources.
@@ -48,7 +48,9 @@ No API keys, cloud polling, or native Node bindings are required — everything 
 | Setting | Default | Description |
 | --- | --- | --- |
 | `aiStatus.refreshIntervalSeconds` | `60` | Automatic background refresh interval in seconds (minimum `10`). |
-| `aiStatus.statusBarMode` | `"compact"` | `"compact"` displays `AI (N)` (adding peak % on warning/critical); `"detailed"` also displays the highest-quota tool (e.g., `AI (3) · Agy 34%`) or total tokens inline. |
+| `aiStatus.statusBarMode` | `"compact"` | When no enabled 5-hour or weekly usage is available inline, `"compact"` displays `AI (N)` and highlights quota alerts. `"detailed"` can also display the highest other quota or total observed tokens. |
+| `aiStatus.showFiveHourUsage` | `true` | Show each tool's 5-hour quota progress in the Status Bar. |
+| `aiStatus.showWeeklyUsage` | `true` | Show each tool's weekly quota progress in the Status Bar. |
 | `aiStatus.enabledProviders` | All 8 providers | Subset of providers to inspect. Use `[]` to disable all providers. Orca quota readings are loaded only when an enabled provider uses them. |
 | `aiStatus.warningThresholdPercent` | `75` | Quota % threshold for warning highlight. |
 | `aiStatus.criticalThresholdPercent` | `90` | Quota % threshold for critical highlight. |

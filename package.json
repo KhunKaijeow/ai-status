@@ -94,6 +94,16 @@
           "default": "compact",
           "description": "Controls how much quota/usage summary is shown directly in the status bar."
         },
+        "aiStatus.showFiveHourUsage": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show each AI tool's 5-hour quota usage percentage in the status bar."
+        },
+        "aiStatus.showWeeklyUsage": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show each AI tool's weekly quota usage percentage in the status bar."
+        },
         "aiStatus.enabledProviders": {
           "type": "array",
           "items": {

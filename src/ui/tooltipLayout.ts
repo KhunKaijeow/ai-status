@@ -5,6 +5,7 @@ import {
   formatRelativeReset,
   formatRelativeTime,
   formatTokens,
+  formatWindowLabel,
 } from '../utils/format.js';
 import {
   escapeHtml,
@@ -17,7 +18,6 @@ import {
 
 const MUTED = 'var(--vscode-descriptionForeground)';
 const ACCENT_BLUE = '#3794ff';
-const ACTIVE_GREEN = '#3fb950';
 const COL_GAP = '<td>&nbsp;&nbsp;</td>';
 const HDR_GAP = '<th>&nbsp;&nbsp;</th>';
 const ACTION_FOOTER =
@@ -65,9 +65,19 @@ function renderQuotaRow(
   const pct = renderColoredText(formatPercent(quota.usedPercent), color, true);
   const reset = formatRelativeReset(quota.resetsAt, now);
   const resetHtml = reset ? muted(reset) : muted('—');
+  const window = quota.windowMinutes === 10080 ? 'Weekly'
+    : quota.windowMinutes === 43200 ? 'Monthly'
+    : formatWindowLabel(quota.windowMinutes);
+  const context = [
+    window && !quota.label.toLowerCase().includes(window.toLowerCase()) ? window : '',
+    quota.accountLabel,
+  ].filter(Boolean).join(' · ');
 
   return renderSpacedRow([
-    { html: `${dot}&nbsp;${escapeHtml(quota.label)}`, align: 'left' },
+    {
+      html: `${dot}&nbsp;${escapeHtml(quota.label)}${context ? `&nbsp;${muted(`(${context})`)}` : ''}`,
+      align: 'left',
+    },
     { html: barImg, align: 'center' },
     { html: pct, align: 'right' },
     { html: resetHtml, align: 'left' },
@@ -82,17 +92,10 @@ function formatToolInlineMeta(tool: ToolUsage): string {
   if (tool.sessions && tool.sessions > 0) {
     parts.push(`${formatNumber(tool.sessions)} sess`);
   }
-  if (tool.messages && tool.messages > 0 && parts.length < 2) {
+  if (tool.messages && tool.messages > 0) {
     parts.push(`${formatNumber(tool.messages)} msgs`);
   }
   return parts.join(' · ');
-}
-
-function getPeakQuotaWindow(tool: ToolUsage): QuotaWindow | undefined {
-  if (tool.quotas.length === 0) {
-    return undefined;
-  }
-  return [...tool.quotas].sort((a, b) => b.usedPercent - a.usedPercent)[0];
 }
 
 export function renderSummaryTooltipMarkdown(
@@ -104,63 +107,27 @@ export function renderSummaryTooltipMarkdown(
   const countLabel = `${detectedTools.length} tool${detectedTools.length === 1 ? '' : 's'}`;
   const updatedLabel = `Updated ${formatRelativeTime(snapshot.collectedAt, now)}`;
   const header = `### $(dashboard) AI Status &nbsp;${muted(`· ${countLabel} · ${updatedLabel}`)}`;
-
   const tableHeader = renderSpacedHeader([
-    { label: 'AI Tool', align: 'left' },
-    { label: 'Usage', align: 'left' },
-    { label: 'Summary', align: 'left' },
+    { label: 'Window', align: 'left' },
+    { label: 'Usage', align: 'center' },
+    { label: 'Used', align: 'right' },
+    { label: 'Resets', align: 'left' },
   ]);
+  const groups = detectedTools.map((tool) => {
+    const name = tool.id === 'codex' ? 'ChatGPT (Codex)' : tool.name;
+    const activity = formatToolInlineMeta(tool);
+    const summary = activity || (tool.quotas.length === 0 ? tool.summary : '');
+    const title = summary
+      ? `**${escapeMarkdownInline(name)}** &nbsp;·&nbsp; ${muted(summary)}`
+      : `**${escapeMarkdownInline(name)}**`;
+    if (tool.quotas.length === 0) return title;
 
-  const rows = detectedTools
-    .map((tool) => {
-      const peak = getPeakQuotaWindow(tool);
-      let usageHtml: string;
-      let summaryText: string;
-
-      if (peak) {
-        const color = pickQuotaBarColor(
-          peak.usedPercent,
-          config.warningThresholdPercent,
-          config.criticalThresholdPercent
-        );
-        const dot = renderColoredText('●', color);
-        const barImg = renderSvgBarImgTag(peak.usedPercent, {
-          width: 72,
-          height: 10,
-          barHeight: 6,
-          color,
-        });
-        const pct = renderColoredText(formatPercent(peak.usedPercent), color, true);
-        usageHtml = `${dot}&nbsp;${barImg}&nbsp;${pct}`;
-
-        const reset = formatRelativeReset(peak.resetsAt, now);
-        const parts = [
-          tool.tokens && tool.tokens.totalTokens > 0
-            ? `${formatTokens(tool.tokens.totalTokens)} tok`
-            : '',
-          reset || '',
-        ].filter(Boolean);
-        summaryText = parts.join(' · ') || peak.label;
-      } else {
-        usageHtml =
-          tool.status === 'ok'
-            ? `${renderColoredText('●', ACTIVE_GREEN)}&nbsp;Active`
-            : tool.status === 'error'
-              ? `${renderColoredText('●', '#f85149')}&nbsp;Error`
-              : `${muted('○')}&nbsp;${muted('Idle')}`;
-        summaryText = formatToolInlineMeta(tool) || tool.summary;
-      }
-
-      return renderSpacedRow([
-        { html: `<strong>${escapeHtml(tool.name)}</strong>`, align: 'left' },
-        { html: usageHtml, align: 'left' },
-        { html: muted(summaryText), align: 'left' },
-      ]);
-    })
-    .join('');
+    const rows = tool.quotas.map((quota) => renderQuotaRow(quota, config, now, 72)).join('');
+    return `${title}\n\n<table>${tableHeader}<tbody>${rows}</tbody></table>`;
+  });
 
   const footer = `${ACTION_FOOTER} &nbsp;${muted('· Click item for Dashboard')}`;
-  const blocks = [header, `<table>${tableHeader}<tbody>${rows}</tbody></table>`];
+  const blocks = [header, ...groups];
   if (snapshot.warnings && snapshot.warnings.length > 0) {
     const warningLines = snapshot.warnings
       .map((warning) => `${renderColoredText('Note:', '#d29922', true)}&nbsp;${muted(warning)}`)
