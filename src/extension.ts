@@ -63,6 +63,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const quotaMode = forceLiveQuotas ? 'manual' : config.autoRefreshLiveQuotas ? 'automatic' : 'cached';
     refreshInFlight = collectAllUsage({
       enabledProviders: config.enabledProviders, historyCache, sqliteMetricsCache, now,
+      canRunCli: () => vscode.workspace.isTrusted,
       readLiveQuotas: (provider, load) => liveQuotaCache.read(provider, load, quotaMode, now),
     })
       .then((snapshot) => {
@@ -162,6 +163,7 @@ export function activate(context: vscode.ExtensionContext): void {
     claudeSetupCmd,
     showQuickPickCmd,
     configListener,
+    vscode.workspace.onDidGrantWorkspaceTrust(() => { void rescan(false); }),
     new vscode.Disposable(() => {
       if (timer) {
         clearInterval(timer);

@@ -44,9 +44,11 @@ export interface CollectUsageOptions {
   historyCache?: ProviderContext['historyCache'];
   sqliteMetricsCache?: SqliteMetricsCache;
   readLiveQuotas?: ProviderContext['readLiveQuotas'];
+  canRunCli?: () => boolean;
 }
 
 export async function collectAllUsage(options: CollectUsageOptions = {}): Promise<UsageSnapshot> {
+  const canRunCli = options.canRunCli ?? (() => true);
   const homeDir = options.homeDir ?? os.homedir();
   const platform = options.platform ?? process.platform;
   const now = options.now ?? new Date();
@@ -72,11 +74,13 @@ export async function collectAllUsage(options: CollectUsageOptions = {}): Promis
   const tools = await Promise.all(
     selected.map(async (provider): Promise<ToolUsage> => {
       const sqliteReasons = new Set<string>();
-      const providerQuerySqlite: SqliteQueryFn = useCheckedSqlite
+      const querySqlite: SqliteQueryFn = useCheckedSqlite
         ? async <T extends Record<string, unknown>>(dbPath: string, sql: string): Promise<T[]> => {
             const load = async (): Promise<SqliteQueryResult<T>> => {
               if (!(await pathExists(dbPath))) return { rows: [] };
+              if (!canRunCli()) return { rows: [] };
               const status = await getSqliteAvailability();
+              if (!canRunCli()) return { rows: [] };
               if (!status.available) {
                 return { rows: [], spawnError: status.reason ?? 'sqlite3 CLI (>= 3.33) is unavailable.' };
               }
@@ -93,6 +97,9 @@ export async function collectAllUsage(options: CollectUsageOptions = {}): Promis
             return result.rows;
           }
         : options.querySqlite!;
+      const providerQuerySqlite: SqliteQueryFn = (dbPath, sql) =>
+        canRunCli() ? querySqlite(dbPath, sql) : Promise.resolve([]);
+      const readLiveQuotas = options.readLiveQuotas;
 
       const ctx: ProviderContext = {
         homeDir,
@@ -100,7 +107,12 @@ export async function collectAllUsage(options: CollectUsageOptions = {}): Promis
         now,
         querySqlite: providerQuerySqlite,
         historyCache: options.historyCache,
-        readLiveQuotas: options.readLiveQuotas,
+        readLiveQuotas: readLiveQuotas && ((id, load) => {
+          const restricted = { quotas: [], warning: 'Live quota checks require a trusted workspace.' };
+          return canRunCli()
+            ? readLiveQuotas(id, () => canRunCli() ? load() : Promise.resolve(restricted))
+            : Promise.resolve(restricted);
+        }),
       };
 
       try {
@@ -134,6 +146,9 @@ export async function collectAllUsage(options: CollectUsageOptions = {}): Promis
   options.historyCache?.finishScan();
 
   const warnings: string[] = [];
+  if (!canRunCli() && selected.length > 0) {
+    warnings.push('Restricted Mode: AI Status can read local files, but CLI quota and SQLite checks are disabled.');
+  }
   if (sqliteAffectedProviders.size > 0) {
     for (const provider of selected) {
       const affected = sqliteAffectedProviders.get(provider.id);

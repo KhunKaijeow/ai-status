@@ -31,6 +31,12 @@
   "activationEvents": [
     "onStartupFinished"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "AI Status can read local usage files in Restricted Mode. CLI-based quota and SQLite checks require a trusted workspace."
+    }
+  },
   "main": "./dist/extension.js",
   "contributes": {
     "commands": [

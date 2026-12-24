@@ -12,6 +12,41 @@ import { opencodeProvider } from '../../src/providers/opencode.js';
 import { collectAllUsage } from '../../src/providers/index.js';
 
 describe('other local AI tool providers', () => {
+  it('collects local activity without starting SQLite or live quota checks in Restricted Mode', async () => {
+    const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-restricted-'));
+    try {
+      const db = path.join(tmpHome, 'state.sqlite');
+      await fs.writeFile(db, '');
+      let cliCalls = 0;
+      const snapshot = await collectAllUsage({
+        homeDir: tmpHome,
+        canRunCli: () => false,
+        checkSqlite: async () => { cliCalls += 1; return { available: true }; },
+        querySqlite: async () => { cliCalls += 1; return []; },
+        readLiveQuotas: async (_id, load) => { cliCalls += 1; return load(); },
+        providers: [{
+          id: 'copilot', name: 'Copilot',
+          async collect(ctx) {
+            await ctx.querySqlite(db, 'SELECT 1');
+            const live = await ctx.readLiveQuotas?.('copilot', async () => {
+              cliCalls += 1;
+              return { quotas: [] };
+            });
+            return {
+              id: 'copilot', name: 'Copilot', detected: true, status: 'ok', summary: 'Local activity',
+              sessions: 2, quotas: live?.quotas ?? [], models: [], extraMetrics: [], dataSources: [],
+            };
+          },
+        }],
+      });
+      expect(cliCalls).toBe(0);
+      expect(snapshot.tools[0]).toMatchObject({ sessions: 2, quotas: [] });
+      expect(snapshot.warnings?.[0]).toContain('Restricted Mode');
+    } finally {
+      await fs.rm(tmpHome, { recursive: true, force: true });
+    }
+  });
+
   it('reads Antigravity model-group windows without guessing at count or missing limits', async () => {
     const quotas = parseAntigravityQuota({ status: 'SUCCESS', command: { data: { groups: [{
       name: 'Gemini models',
