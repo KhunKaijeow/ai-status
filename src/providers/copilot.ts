@@ -19,6 +19,7 @@ import {
   describeHistoryCoverage,
 } from '../utils/fs.js';
 import { formatDurationMs, formatNumber, formatTokens } from '../utils/format.js';
+import { readCopilotQuota } from './copilotQuota.js';
 
 interface RawCopilotEvent {
   type?: string;
@@ -58,7 +59,9 @@ export const copilotProvider: UsageProvider = {
 
 
     const sessionDirs = sessionEntries.filter((name) => !name.startsWith('.'));
-    const detected = dirExists || dbExists || sessionDirs.length > 0;
+    const live = await ctx.readLiveQuotas?.('copilot', () => readCopilotQuota(ctx.homeDir, ctx.platform));
+    const quotas = live?.quotas ?? [];
+    const detected = dirExists || dbExists || sessionDirs.length > 0 || quotas.length > 0;
 
     if (!detected) {
       return {
@@ -75,6 +78,7 @@ export const copilotProvider: UsageProvider = {
     }
 
     const dataSources: string[] = [];
+    if (quotas.length) dataSources.push('Copilot CLI account.getQuota');
     if (sessionDirs.length > 0) {
       dataSources.push('~/.copilot/session-state');
     }
@@ -292,16 +296,17 @@ export const copilotProvider: UsageProvider = {
       id: 'copilot',
       name: 'GitHub Copilot',
       detected: true,
-      status: summaryParts.length > 0 ? 'ok' : 'idle',
+      status: summaryParts.length > 0 || quotas.length > 0 ? 'ok' : 'idle',
       summary: summaryParts.join(' · ') || 'Installed (no usage yet)',
       sessions: sessionDirs.length || undefined,
       messages: totalMessages || undefined,
       tokens,
-      quotas: [],
+      quotas,
       models,
       extraMetrics,
       lastActiveAt,
       dataSources,
+      warning: live?.warning,
     };
   },
 };

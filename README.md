@@ -19,7 +19,7 @@ Local activity is read from each tool's files and databases. Supported account q
 | **Codex** | `~/.codex/state_5.sqlite`, `~/.codex/sessions/**/*.jsonl` | 5h Session & Weekly rate-limit % with reset countdown, plan type, total threads, total tokens, per-model token/thread breakdown, latest session tokens |
 | **Claude Code** | `~/.claude/stats-cache.json`, `~/.claude/projects/*/*.jsonl`, optional Claude status line feed | 5-hour and weekly account quota when reported, tokens, sessions, messages, tool calls, estimated cost and model breakdown |
 | **Antigravity** | `agy usage --json` (CLI 1.5.22+), `~/.gemini/antigravity/{conversations,brain}` | Account quota windows and resets when reported, local conversations and brain workspaces |
-| **GitHub Copilot** | `~/.copilot/session-state/*/{workspace.yaml,events.jsonl}`, `~/.copilot/data.db` | Total tokens (input/output/cached), sessions, messages, premium requests, API duration, per-model requests/tokens |
+| **GitHub Copilot** | Signed-in Copilot CLI account quota RPC, `~/.copilot/session-state/*/{workspace.yaml,events.jsonl}`, `~/.copilot/data.db` | Monthly quota when reported, tokens, sessions, messages, premium requests, API duration and model breakdown |
 | **Gemini CLI** | `~/.gemini/tmp/*/chats/session-*.{jsonl,json}`, `~/.gemini/settings.json` | Sessions, distinct projects, messages, token & per-model totals (when recorded), last active time |
 | **Cursor** | `~/.cursor/ai-tracking/ai-code-tracking.db`, `~/.cursor/projects/*` | Scored commits, AI vs. human attributed lines, conversation summaries, tracked projects |
 | **OpenCode** | `<XdgData>/opencode/opencode.db` | Sessions, messages, last active timestamp (supports both `session_v2`/`session_message` and legacy `session`/`message` schemas) |
@@ -63,6 +63,8 @@ Open the Dashboard's **Settings** tab to edit any AI Status setting. Changes are
 | `aiStatus.quotaView` | `"used"` | Show used or remaining quota in bars and summaries. Alerts continue to use the used percentage. |
 | `aiStatus.enabledProviders` | All 7 providers | Subset of providers to inspect. Use `[]` to disable all providers. |
 | `aiStatus.autoRefreshLiveQuotas` | `false` | Let supported signed-in CLIs check account quotas at most once every five minutes during background scans. Use **Rescan Local Tools** to check manually. |
+
+Live Copilot quotas require a signed-in GitHub Copilot CLI with SDK-mode stdio and `account.getQuota` support. Use a native `copilot` executable on PATH or set an absolute native executable path in `COPILOT_CLI_PATH` before starting VS Code. The extension does not launch a model session to check quota.
 | `aiStatus.warningThresholdPercent` | `75` | Quota % threshold for warning highlight. |
 | `aiStatus.criticalThresholdPercent` | `90` | Quota % threshold for critical highlight. |
 | `aiStatus.showUndetectedProviders` | `false` | Include undetected tools in the dashboard and sidebar. |

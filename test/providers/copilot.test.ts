@@ -1,11 +1,42 @@
 import { describe, expect, it } from 'vitest';
+import { spawn } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { ProviderContext } from '../../src/types.js';
 import { copilotProvider } from '../../src/providers/copilot.js';
+import { parseCopilotQuota, requestCopilotQuota } from '../../src/providers/copilotQuota.js';
 
 describe('copilotProvider', () => {
+  it.each([false, true])('reads account quota over stdio (legacy handshake: %s)', async (legacy) => {
+    const script = `
+      const rpc = require('vscode-jsonrpc/node');
+      const server = rpc.createMessageConnection(new rpc.StreamMessageReader(process.stdin), new rpc.StreamMessageWriter(process.stdout));
+      let connected = false;
+      server.onRequest('${legacy ? 'ping' : 'connect'}', () => {
+        connected = true;
+        return { protocolVersion: 3 };
+      });
+      server.onRequest('account.getQuota', (params) => {
+        if (!connected || Object.keys(params).length) throw new Error('Expected default signed-in account');
+        return { quotaSnapshots: {
+          premium_interactions: { entitlementRequests: 300, remainingPercentage: 15, resetDate: '2027-01-01T00:00:00Z' },
+          chat: { entitlementRequests: -1, remainingPercentage: 100 },
+          completions: { entitlementRequests: 100, remainingPercentage: 0 },
+          unknown: { entitlementRequests: 10 }
+        } };
+      });
+      server.listen();
+    `;
+    const child = spawn(process.execPath, ['-e', script], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const response = await requestCopilotQuota(child);
+    expect(parseCopilotQuota(response)).toMatchObject([
+      { id: 'premium_interactions', label: 'Premium (AIC)', usedPercent: 85, resetsAt: '2027-01-01T00:00:00.000Z' },
+      { id: 'completions', usedPercent: 100 },
+    ]);
+    expect(child.killed).toBe(true);
+  });
+
   it('parses session.shutdown metrics, workspace count and usage totals', async () => {
     const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-copilot-'));
     try {
