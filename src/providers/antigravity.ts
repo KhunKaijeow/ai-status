@@ -13,6 +13,7 @@ import { orcaReadingsToQuotaWindows } from '../utils/orcaReadings.js';
 export const antigravityProvider: UsageProvider = {
   id: 'antigravity',
   name: 'Antigravity',
+  needsOrcaReadings: true,
 
   async collect(ctx: ProviderContext): Promise<ToolUsage> {
     const geminiAgyDir = path.join(ctx.homeDir, '.gemini', 'antigravity');

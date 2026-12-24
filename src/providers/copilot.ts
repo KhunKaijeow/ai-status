@@ -45,6 +45,7 @@ async function extractWorkspaceUpdatedAt(workspaceYamlPath: string): Promise<str
 export const copilotProvider: UsageProvider = {
   id: 'copilot',
   name: 'GitHub Copilot',
+  needsOrcaReadings: true,
 
   async collect(ctx: ProviderContext): Promise<ToolUsage> {
     const copilotDir = path.join(ctx.homeDir, '.copilot');

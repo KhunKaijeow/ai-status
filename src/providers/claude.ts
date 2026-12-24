@@ -85,6 +85,7 @@ function getOrCreateModel(
 export const claudeProvider: UsageProvider = {
   id: 'claude',
   name: 'Claude Code',
+  needsOrcaReadings: true,
 
   async collect(ctx: ProviderContext): Promise<ToolUsage> {
     const claudeDir = path.join(ctx.homeDir, '.claude');

@@ -159,6 +159,7 @@ async function scanRecentRollouts(
 export const codexProvider: UsageProvider = {
   id: 'codex',
   name: 'Codex',
+  needsOrcaReadings: true,
 
   async collect(ctx: ProviderContext): Promise<ToolUsage> {
     const codexDir = path.join(ctx.homeDir, '.codex');

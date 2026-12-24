@@ -24,7 +24,7 @@ function readConfig(): ExtensionConfig {
   return {
     refreshIntervalSeconds,
     statusBarMode,
-    enabledProviders: enabledProviders.length > 0 ? enabledProviders : [...ALL_PROVIDER_IDS],
+    enabledProviders,
     warningThresholdPercent,
     criticalThresholdPercent,
     showUndetectedProviders,
@@ -105,7 +105,11 @@ export function activate(context: vscode.ExtensionContext): void {
   const configListener = vscode.workspace.onDidChangeConfiguration((e) => {
     if (e.affectsConfiguration('aiStatus')) {
       reschedule();
-      void refresh();
+      if (refreshInFlight) {
+        void refreshInFlight.then(refresh, refresh);
+      } else {
+        void refresh();
+      }
     }
   });
 

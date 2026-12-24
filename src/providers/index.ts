@@ -56,7 +56,9 @@ export async function collectAllUsage(options: CollectUsageOptions = {}): Promis
     ? allProviders.filter((provider) => enabledSet.has(provider.id))
     : allProviders;
 
-  const orcaReadings = await loadOrcaUsageReadings(homeDir, platform);
+  const orcaReadings = selected.some((provider) => provider.needsOrcaReadings)
+    ? await loadOrcaUsageReadings(homeDir, platform)
+    : {};
 
   let sqliteCheckPromise: Promise<SqliteAvailability> | undefined;
   const getSqliteAvailability = (): Promise<SqliteAvailability> => {

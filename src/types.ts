@@ -116,6 +116,7 @@ export interface ProviderContext {
 export interface UsageProvider {
   readonly id: ProviderId;
   readonly name: string;
+  readonly needsOrcaReadings?: boolean;
   collect(ctx: ProviderContext): Promise<ToolUsage>;
 }
 

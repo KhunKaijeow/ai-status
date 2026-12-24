@@ -29,6 +29,7 @@ interface CountRow extends Record<string, unknown> {
 export const orcaProvider: UsageProvider = {
   id: 'orca',
   name: 'Orca',
+  needsOrcaReadings: true,
 
   async collect(ctx: ProviderContext): Promise<ToolUsage> {
     const orcaDir = path.join(getAppSupportDir(ctx.homeDir, ctx.platform), 'orca');

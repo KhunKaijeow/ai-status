@@ -119,7 +119,7 @@
             "cursor",
             "opencode"
           ],
-          "description": "Local AI tool providers to inspect."
+          "description": "Local AI tool providers to inspect. Use an empty array to disable all providers."
         },
         "aiStatus.warningThresholdPercent": {
           "type": "number",

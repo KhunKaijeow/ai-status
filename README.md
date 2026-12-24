@@ -49,7 +49,7 @@ No API keys, cloud polling, or native Node bindings are required — everything 
 | --- | --- | --- |
 | `aiStatus.refreshIntervalSeconds` | `60` | Automatic background refresh interval in seconds (minimum `10`). |
 | `aiStatus.statusBarMode` | `"compact"` | `"compact"` displays `AI (N)` (adding peak % on warning/critical); `"detailed"` also displays the highest-quota tool (e.g., `AI (3) · Agy 34%`) or total tokens inline. |
-| `aiStatus.enabledProviders` | All 8 providers | Subset of providers to inspect. |
+| `aiStatus.enabledProviders` | All 8 providers | Subset of providers to inspect. Use `[]` to disable all providers. Orca quota readings are loaded only when an enabled provider uses them. |
 | `aiStatus.warningThresholdPercent` | `75` | Quota % threshold for warning highlight. |
 | `aiStatus.criticalThresholdPercent` | `90` | Quota % threshold for critical highlight. |
 | `aiStatus.showUndetectedProviders` | `false` | Include undetected tools in the dashboard and sidebar. |

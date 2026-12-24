@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -9,8 +9,29 @@ import { orcaProvider } from '../../src/providers/orca.js';
 import { cursorProvider } from '../../src/providers/cursor.js';
 import { opencodeProvider } from '../../src/providers/opencode.js';
 import { collectAllUsage } from '../../src/providers/index.js';
+import * as orcaReadings from '../../src/utils/orcaReadings.js';
 
 describe('other local AI tool providers', () => {
+  it('only loads Orca readings when a selected provider uses them', async () => {
+    const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-orca-selection-'));
+    const loadReadings = vi.spyOn(orcaReadings, 'loadOrcaUsageReadings').mockResolvedValue({});
+    try {
+      const options = { homeDir: tmpHome, platform: 'darwin' as const };
+      const disabled = await collectAllUsage({ ...options, enabledProviders: [] });
+      expect(disabled.tools).toEqual([]);
+
+      const localOnly = await collectAllUsage({ ...options, enabledProviders: ['gemini'] });
+      expect(localOnly.tools.map(({ id }) => id)).toEqual(['gemini']);
+      expect(loadReadings).not.toHaveBeenCalled();
+
+      await collectAllUsage({ ...options, enabledProviders: ['codex', 'claude'] });
+      expect(loadReadings).toHaveBeenCalledExactlyOnceWith(tmpHome, 'darwin');
+    } finally {
+      loadReadings.mockRestore();
+      await fs.rm(tmpHome, { recursive: true, force: true });
+    }
+  });
+
   it('antigravityProvider combines Orca quotas and local conversation counts', async () => {
     const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-agy-'));
     try {
