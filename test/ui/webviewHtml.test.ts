@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { ExtensionConfig, UsageSnapshot } from '../../src/types.js';
 import { renderDashboardHtml } from '../../src/ui/webviewHtml.js';
+import { isDashboardSettingUpdate } from '../../src/ui/dashboardSettings.js';
 
 const config: ExtensionConfig = {
   refreshIntervalSeconds: 60,
   statusBarMode: 'compact',
-  enabledProviders: ['codex', 'claude'],
   showFiveHourUsage: true,
   showWeeklyUsage: true,
+  enabledProviders: ['codex', 'claude'],
   warningThresholdPercent: 75,
   criticalThresholdPercent: 90,
   showUndetectedProviders: false,
@@ -59,6 +60,24 @@ describe('renderDashboardHtml', () => {
     });
 
     expect(html).toContain('nonce="test-nonce-123"');
+    expect(html).toContain('>Rescan Local Tools</button>');
+    expect(html).toContain("vscode.postMessage({ type: 'refresh' })");
+    expect(html).toContain('aria-controls="overviewPanel"');
+    expect(html).toContain('aria-controls="settingsPanel"');
+    expect(html).toContain('aria-labelledby="settingsTab" tabindex="0" hidden');
+    expect(html).toContain('data-setting="showFiveHourUsage" checked');
+    expect(html).toContain('data-setting="showWeeklyUsage" checked');
+    expect(html).toContain("type: 'updateSetting'");
+    expect(html).toContain('data-setting="statusBarMode"');
+    expect(html).toContain('<option value="compact" selected>');
+    expect(html).toContain('data-setting="warningThresholdPercent" min="1" max="100" step="any" required value="75"');
+    expect(html).toContain('data-setting="criticalThresholdPercent" min="1" max="100" step="any" required value="90"');
+    expect(html).toContain('data-setting="refreshIntervalSeconds" min="10" max="3600" step="any" required value="60"');
+    expect(html).toContain('data-setting="showUndetectedProviders" />');
+    expect(html).toContain('data-provider="codex" checked');
+    expect(html).toContain('data-provider="copilot" />');
+    expect(html.match(/<input type="checkbox" data-provider=/g)).toHaveLength(8);
+    expect(html).toContain('vscode.getState()?.activeTab');
     expect(html).toContain('card-compact');
     expect(html).toContain('role="button"');
     expect(html).toContain('aria-expanded="false"');
@@ -82,8 +101,8 @@ describe('renderDashboardHtml', () => {
     expect(html).not.toMatch(/[█░]/);
     expect(html).not.toContain('<script>alert(1)</script>');
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
-    // Hidden because showUndetectedProviders is false
-    expect(html).not.toContain('Claude Code');
+    // The setting lists Claude Code even though the Overview omits its card.
+    expect(html).not.toContain('data-tool-id="claude"');
   });
 
   it('renders non-intrusive notice banner and per-tool notice box when sqlite3 warnings are present', () => {
@@ -115,5 +134,23 @@ describe('renderDashboardHtml', () => {
     expect(html).toContain('sqlite3 CLI (&gt;= 3.33) not found in PATH.');
     expect(html).toContain('notice-box');
     expect(html).toContain('sqlite3 &gt;= 3.33 required');
+  });
+});
+
+describe('dashboard settings updates', () => {
+  it('accepts all supported setting types and rejects values outside the VS Code schema', () => {
+    for (const [key, value] of Object.entries(config)) {
+      expect(isDashboardSettingUpdate(key, value)).toBe(true);
+    }
+    expect(isDashboardSettingUpdate('enabledProviders', [])).toBe(true);
+    expect(isDashboardSettingUpdate('enabledProviders', ['codex', 'unknown'])).toBe(false);
+    expect(isDashboardSettingUpdate('enabledProviders', ['codex', 'codex'])).toBe(false);
+    expect(isDashboardSettingUpdate('refreshIntervalSeconds', 3601)).toBe(false);
+    expect(isDashboardSettingUpdate('refreshIntervalSeconds', '60')).toBe(false);
+    expect(isDashboardSettingUpdate('warningThresholdPercent', 0)).toBe(false);
+    expect(isDashboardSettingUpdate('criticalThresholdPercent', Number.NaN)).toBe(false);
+    expect(isDashboardSettingUpdate('statusBarMode', 'other')).toBe(false);
+    expect(isDashboardSettingUpdate('showWeeklyUsage', 'true')).toBe(false);
+    expect(isDashboardSettingUpdate('editor.fontSize', 20)).toBe(false);
   });
 });

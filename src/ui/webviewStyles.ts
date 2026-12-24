@@ -29,7 +29,7 @@ export const DASHBOARD_CSS = `
       justify-content: space-between;
       align-items: center;
       gap: 16px;
-      margin-bottom: 18px;
+      margin-bottom: 6px;
       padding-bottom: 14px;
       border-bottom: 1px solid var(--border);
     }
@@ -46,6 +46,54 @@ export const DASHBOARD_CSS = `
       font-weight: 500;
     }
     button.refresh-btn:hover { background: var(--vscode-button-hoverBackground, #1177bb); }
+    button.refresh-btn:disabled { opacity: 0.65; cursor: wait; }
+    .dashboard-tabs {
+      display: flex;
+      gap: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+    .dashboard-tabs button {
+      padding: 8px 4px;
+      background: transparent;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      font: inherit;
+      cursor: pointer;
+    }
+    .dashboard-tabs button[aria-selected="true"] {
+      border-bottom-color: var(--accent);
+      color: var(--fg);
+    }
+    .dashboard-tabs button:focus-visible, .setting-row :is(input, select):focus-visible {
+      outline: 1px solid var(--vscode-focusBorder, var(--accent));
+      outline-offset: 2px;
+    }
+    .settings-group {
+      max-width: 560px;
+      min-width: 0;
+      margin: 0 0 16px;
+      padding: 12px 16px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--card);
+    }
+    .settings-group legend { padding: 0 6px; font-weight: 600; }
+    .setting-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; cursor: pointer; }
+    .setting-row > span { flex: 1; min-width: 150px; }
+    .setting-row input { accent-color: var(--accent); }
+    .setting-row :is(select, input[type="number"]) {
+      width: 112px;
+      padding: 4px 6px;
+      border: 1px solid var(--vscode-input-border, var(--border));
+      color: var(--vscode-input-foreground, var(--fg));
+      background: var(--vscode-input-background, var(--bg));
+      font: inherit;
+    }
+    .provider-settings { min-width: 0; margin: 8px 0 0; padding: 0; border: 0; }
+    .provider-settings legend { padding: 0; }
+    .provider-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 0 12px; }
     .kpi-bar {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));

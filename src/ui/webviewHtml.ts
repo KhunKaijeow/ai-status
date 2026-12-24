@@ -1,4 +1,5 @@
 import type { ExtensionConfig, QuotaWindow, ToolUsage, UsageSnapshot } from '../types.js';
+import { DEFAULT_PROVIDERS } from '../providers/index.js';
 import {
   formatNumber,
   formatPercent,
@@ -308,11 +309,17 @@ export function renderDashboardHtml(
   <header>
     <div>
       <h1>AI Status</h1>
-      <div class="subtitle">Click any AI tool card to view full usage details · Updated ${escapeHtml(formatRelativeTime(snapshot.collectedAt, now))}</div>
+      <div class="subtitle">Updated ${escapeHtml(formatRelativeTime(snapshot.collectedAt, now))}</div>
     </div>
     <button class="refresh-btn" id="refreshBtn" type="button">Rescan Local Tools</button>
   </header>
 
+  <nav class="dashboard-tabs" role="tablist" aria-label="AI Status views">
+    <button id="overviewTab" role="tab" aria-selected="true" aria-controls="overviewPanel" type="button">Overview</button>
+    <button id="settingsTab" role="tab" aria-selected="false" aria-controls="settingsPanel" tabindex="-1" type="button">Settings</button>
+  </nav>
+
+  <div id="overviewPanel" role="tabpanel" aria-labelledby="overviewTab" tabindex="0">
   <section class="kpi-bar">
     <div class="kpi"><div class="kpi-label">Detected Tools</div><div class="kpi-value">${escapeHtml(formatNumber(detectedCount))}</div></div>
     <div class="kpi"><div class="kpi-label">Observed Tokens</div><div class="kpi-value">${escapeHtml(formatTokens(totalTokens))}</div></div>
@@ -325,6 +332,62 @@ export function renderDashboardHtml(
   ${noticesHtml}
 
   <main>${bodyHtml}</main>
+  </div>
+
+  <section id="settingsPanel" role="tabpanel" aria-labelledby="settingsTab" tabindex="0" hidden>
+    <fieldset class="settings-group">
+      <legend>Status Bar</legend>
+      <label class="setting-row">
+        <span>Display mode</span>
+        <select data-setting="statusBarMode">
+          <option value="compact"${config.statusBarMode === 'compact' ? ' selected' : ''}>Compact</option>
+          <option value="detailed"${config.statusBarMode === 'detailed' ? ' selected' : ''}>Detailed</option>
+        </select>
+      </label>
+      <label class="setting-row">
+        <input type="checkbox" data-setting="showFiveHourUsage"${config.showFiveHourUsage ? ' checked' : ''} />
+        Show 5-hour usage
+      </label>
+      <label class="setting-row">
+        <input type="checkbox" data-setting="showWeeklyUsage"${config.showWeeklyUsage ? ' checked' : ''} />
+        Show weekly usage
+      </label>
+    </fieldset>
+
+    <fieldset class="settings-group">
+      <legend>Quota Alerts</legend>
+      <label class="setting-row">
+        <span>Warning threshold (%)</span>
+        <input type="number" data-setting="warningThresholdPercent" min="1" max="100" step="any" required value="${escapeHtml(String(config.warningThresholdPercent))}" />
+      </label>
+      <label class="setting-row">
+        <span>Critical threshold (%)</span>
+        <input type="number" data-setting="criticalThresholdPercent" min="1" max="100" step="any" required value="${escapeHtml(String(config.criticalThresholdPercent))}" />
+      </label>
+    </fieldset>
+
+    <fieldset class="settings-group">
+      <legend>Local Tools</legend>
+      <label class="setting-row">
+        <span>Refresh interval (seconds)</span>
+        <input type="number" data-setting="refreshIntervalSeconds" min="10" max="3600" step="any" required value="${escapeHtml(String(config.refreshIntervalSeconds))}" />
+      </label>
+      <label class="setting-row">
+        <input type="checkbox" data-setting="showUndetectedProviders"${config.showUndetectedProviders ? ' checked' : ''} />
+        Show undetected tools in Dashboard and Explorer
+      </label>
+      <fieldset class="provider-settings">
+        <legend>Enabled tools</legend>
+        <div class="provider-grid">
+          ${DEFAULT_PROVIDERS.map(({ id, name }) => `
+            <label class="setting-row">
+              <input type="checkbox" data-provider="${id}"${config.enabledProviders.includes(id) ? ' checked' : ''} />
+              ${escapeHtml(name)}
+            </label>`).join('')}
+        </div>
+      </fieldset>
+    </fieldset>
+  </section>
 
   <script nonce="${escapeHtml(options.nonce)}">
     const vscode = acquireVsCodeApi();
@@ -333,6 +396,48 @@ export function renderDashboardHtml(
       event.currentTarget.textContent = 'Scanning…';
       vscode.postMessage({ type: 'refresh' });
     });
+
+    const tabs = Array.from(document.querySelectorAll('.dashboard-tabs [role="tab"]'));
+    function selectTab(id, focus = false) {
+      for (const tab of tabs) {
+        const active = tab.id === id;
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+        document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+        if (active && focus) tab.focus();
+      }
+      vscode.setState({ activeTab: id });
+    }
+    selectTab(vscode.getState()?.activeTab === 'settingsTab' ? 'settingsTab' : 'overviewTab');
+    for (const [index, tab] of tabs.entries()) {
+      tab.addEventListener('click', () => selectTab(tab.id));
+      tab.addEventListener('keydown', (event) => {
+        let next;
+        if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+        if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+        if (event.key === 'Home') next = 0;
+        if (event.key === 'End') next = tabs.length - 1;
+        if (next === undefined) return;
+        event.preventDefault();
+        selectTab(tabs[next].id, true);
+      });
+    }
+    for (const control of document.querySelectorAll('[data-setting]')) {
+      control.addEventListener('change', () => {
+        if (!control.reportValidity()) return;
+        const value = control.type === 'checkbox' ? control.checked
+          : control.type === 'number' ? control.valueAsNumber
+          : control.value;
+        vscode.postMessage({ type: 'updateSetting', key: control.dataset.setting, value });
+      });
+    }
+    const providers = Array.from(document.querySelectorAll('[data-provider]'));
+    for (const checkbox of providers) {
+      checkbox.addEventListener('change', () => {
+        const value = providers.filter((provider) => provider.checked).map((provider) => provider.dataset.provider);
+        vscode.postMessage({ type: 'updateSetting', key: 'enabledProviders', value });
+      });
+    }
 
     const detailPanel = document.getElementById('detailPanel');
     const cards = Array.from(document.querySelectorAll('.card-compact'));
@@ -395,7 +500,7 @@ export function renderDashboardHtml(
     }
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && selectedCard) {
+      if (e.key === 'Escape' && selectedCard && !document.getElementById('overviewPanel').hidden) {
         closeDetails(true);
       }
     });

@@ -45,6 +45,8 @@ No API keys, cloud polling, or native Node bindings are required — everything 
 
 ## Configuration
 
+Open the Dashboard's **Settings** tab to edit any AI Status setting. Changes are saved to VS Code as you edit. **Rescan Local Tools** is available from either Dashboard tab.
+
 | Setting | Default | Description |
 | --- | --- | --- |
 | `aiStatus.refreshIntervalSeconds` | `60` | Automatic background refresh interval in seconds (minimum `10`). |
