@@ -64,10 +64,15 @@ Open the Dashboard's **Settings** tab to edit any AI Status setting. Changes are
 | `aiStatus.enabledProviders` | All 7 providers | Subset of providers to inspect. Use `[]` to disable all providers. |
 | `aiStatus.autoRefreshLiveQuotas` | `false` | Let supported signed-in CLIs check account quotas at most once every five minutes during background scans. Use **Rescan Local Tools** to check manually. |
 
-Live Copilot quotas require a signed-in GitHub Copilot CLI with SDK-mode stdio and `account.getQuota` support. Use a native `copilot` executable on PATH or set an absolute native executable path in `COPILOT_CLI_PATH` before starting VS Code. The extension does not launch a model session to check quota.
 | `aiStatus.warningThresholdPercent` | `75` | Quota % threshold for warning highlight. |
 | `aiStatus.criticalThresholdPercent` | `90` | Quota % threshold for critical highlight. |
 | `aiStatus.showUndetectedProviders` | `false` | Include undetected tools in the dashboard and sidebar. |
+
+### CLI security
+
+CLI checks require a trusted VS Code workspace. Restricted Mode still supports local JSON and JSONL data. AI Status locates native executables in supported install directories, including the Windows per-user and WinGet package directories and standard Unix installation directories. It checks the resolved executable path and ignores custom executable overrides and arbitrary PATH entries.
+
+CLI processes receive a limited set of system, account-directory, locale and proxy variables. API tokens and runtime injection options from the extension host's environment are omitted. Sign in to the standalone Copilot CLI or Antigravity CLI directly. Copilot quota checks query the existing account without starting a model session.
 
 ## Development & Verification
 

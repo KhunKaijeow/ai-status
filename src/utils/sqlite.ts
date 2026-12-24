@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { devNull, homedir } from 'node:os';
 import { pathExists, safeStat } from './fs.js';
+import { cliEnvironment, findInstalledCli } from './executable.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -85,7 +87,12 @@ export class SqliteMetricsCache {
 }
 
 const defaultExecFile: ExecFileLike = async (file, args, options) => {
-  const result = await execFileAsync(file, [...args], options);
+  const home = homedir();
+  const executable = file === 'sqlite3' ? await findInstalledCli('sqlite3', home, process.platform) : undefined;
+  if (!executable) throw Object.assign(new Error('SQLite CLI not installed in a supported location'), { code: 'ENOENT' });
+  const result = await execFileAsync(executable, [...args], {
+    ...options, cwd: home, env: cliEnvironment(process.platform), windowsHide: true,
+  });
   return {
     stdout: String(result.stdout ?? ''),
     stderr: String(result.stderr ?? ''),
@@ -115,7 +122,7 @@ export function isSqliteVersionSupported(version: SqliteVersion): boolean {
 function describeSpawnError(err: unknown): string {
   const code = (err as NodeJS.ErrnoException | undefined)?.code;
   if (code === 'ENOENT') {
-    return `sqlite3 CLI (>= ${MIN_SQLITE_VERSION}) not found in PATH.`;
+    return `sqlite3 CLI (>= ${MIN_SQLITE_VERSION}) not found in a supported install location.`;
   }
   const detail = err instanceof Error ? err.message : String(err);
   return `sqlite3 CLI failed to start (${code ?? detail}).`;
@@ -184,7 +191,7 @@ export async function querySqliteJsonDetailed<T extends Record<string, unknown>>
   try {
     const { stdout } = await execFn(
       binary,
-      ['-readonly', '-json', '-cmd', '.timeout 1500', dbPath, sql],
+      ['-batch', '-init', devNull, '-readonly', '-json', '-cmd', '.timeout 1500', dbPath, sql],
       {
         timeout: SQLITE_TIMEOUT_MS,
         maxBuffer: SQLITE_MAX_BUFFER,

@@ -6,8 +6,47 @@ import * as path from 'node:path';
 import type { ProviderContext } from '../../src/types.js';
 import { copilotProvider } from '../../src/providers/copilot.js';
 import { parseCopilotQuota, requestCopilotQuota } from '../../src/providers/copilotQuota.js';
+import { cliEnvironment, findInstalledCli } from '../../src/utils/executable.js';
 
 describe('copilotProvider', () => {
+  it('skips the VS Code launcher and finds a per-user Windows CLI outside PATH', async () => {
+    const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-copilot-cli-'));
+    try {
+      const local = path.join(tmpHome, 'AppData', 'Local');
+      const shim = path.join(local, 'VS Code', 'bin', 'copilot-shim');
+      const standalone = path.join(local, 'GitHubCopilotCLI');
+      await fs.mkdir(shim, { recursive: true });
+      await fs.writeFile(path.join(shim, 'copilot.exe'), 'VS Code launcher fixture');
+      if (process.platform !== 'win32') {
+        const bin = path.join(tmpHome, '.local', 'bin');
+        await fs.mkdir(path.dirname(bin));
+        await fs.symlink(shim, bin, 'dir');
+      }
+      expect(await findInstalledCli('copilot', tmpHome, 'win32')).toBeUndefined();
+      const portable = path.join(local, 'Microsoft', 'WinGet', 'Packages', 'GitHub.Copilot_Microsoft.Winget.Source');
+      await fs.mkdir(portable, { recursive: true });
+      await fs.writeFile(path.join(portable, 'copilot.exe'), 'WinGet portable fixture');
+      expect(await findInstalledCli('copilot', tmpHome, 'win32')).toBe(await fs.realpath(path.join(portable, 'copilot.exe')));
+      await fs.mkdir(standalone);
+      const executable = path.join(standalone, 'copilot.exe');
+      await fs.writeFile(executable, 'Standalone executable fixture');
+      expect(await findInstalledCli('copilot', tmpHome, 'win32')).toBe(await fs.realpath(executable));
+    } finally {
+      await fs.rm(tmpHome, { recursive: true, force: true });
+    }
+  });
+
+  it('passes operating-system settings without workspace paths, loader options or API tokens', () => {
+    const env = cliEnvironment('linux', {
+      HOME: '/user', LANG: 'en_US.UTF-8', HTTPS_PROXY: 'http://proxy.example',
+      PATH: '/workspace/bin', NODE_OPTIONS: '--inspect', LD_PRELOAD: '/workspace/plugin',
+      GITHUB_TOKEN: 'fixture', GEMINI_API_KEY: 'fixture', COPILOT_CLI_PATH: '/workspace/copilot',
+    });
+    expect(env).toEqual({
+      HOME: '/user', LANG: 'en_US.UTF-8', HTTPS_PROXY: 'http://proxy.example', PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+    });
+  });
+
   it.each([false, true])('reads account quota over stdio (legacy handshake: %s)', async (legacy) => {
     const script = `
       const rpc = require('vscode-jsonrpc/node');

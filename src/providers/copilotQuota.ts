@@ -1,9 +1,8 @@
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
-import * as path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { createMessageConnection, ErrorCodes, ResponseError, StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node';
 import type { QuotaWindow } from '../types.js';
-import { findExecutable } from '../utils/executable.js';
+import { cliEnvironment, findInstalledCli } from '../utils/executable.js';
 import type { LiveQuotaResult } from '../utils/liveQuotas.js';
 
 const QUOTA_LABELS: Record<string, string> = {
@@ -71,18 +70,21 @@ export async function requestCopilotQuota(child: QuotaProcess, timeoutMs = 8_000
 }
 
 export async function readCopilotQuota(homeDir: string, platform: NodeJS.Platform): Promise<LiveQuotaResult> {
-  const configured = process.env.COPILOT_CLI_PATH;
-  const executable = configured && path.isAbsolute(configured) ? configured
-    : await findExecutable('copilot', platform, [path.join(homeDir, '.local', 'bin')]);
-  if (!executable) return { quotas: [], warning: 'Install and sign in to GitHub Copilot CLI to check account quotas.' };
+  const executable = await findInstalledCli('copilot', homeDir, platform);
+  if (!executable) {
+    return { quotas: [], warning: 'Copilot quota requires the standalone GitHub Copilot CLI. Install it, sign in, then rescan.' };
+  }
   try {
     // Only use the account RPC against the signed-in CLI, without opening a model session.
     const child = spawn(executable, ['--headless', '--no-auto-update', '--stdio'], {
-      cwd: homeDir, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true,
+      cwd: homeDir, env: cliEnvironment(platform), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true,
     });
     const quotas = parseCopilotQuota(await requestCopilotQuota(child));
     return quotas.length ? { quotas } : { quotas, warning: 'GitHub Copilot CLI returned no percentage quotas for this account.' };
-  } catch {
+  } catch (error) {
+    if (error instanceof ResponseError && /authenticat|sign(?:ed)?[ -]?in|log(?:ged)?[ -]?in/i.test(error.message)) {
+      return { quotas: [], warning: 'Sign in with the standalone Copilot CLI, then rescan to read your account quota.' };
+    }
     return { quotas: [], warning: 'Copilot quota unavailable. Check your CLI version and sign-in.' };
   }
 }

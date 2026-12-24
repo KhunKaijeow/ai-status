@@ -1,8 +1,7 @@
 import { execFile } from 'node:child_process';
-import * as path from 'node:path';
 import { promisify } from 'node:util';
 import type { QuotaWindow } from '../types.js';
-import { findExecutable } from '../utils/executable.js';
+import { cliEnvironment, findInstalledCli } from '../utils/executable.js';
 import type { LiveQuotaResult } from '../utils/liveQuotas.js';
 
 const run = promisify(execFile);
@@ -35,11 +34,11 @@ export function parseAntigravityQuota(raw: unknown): QuotaWindow[] {
 }
 
 export async function readAntigravityQuota(homeDir: string, platform: NodeJS.Platform): Promise<LiveQuotaResult> {
-  const executable = await findExecutable('agy', platform, [path.join(homeDir, '.gemini', 'bin')]);
+  const executable = await findInstalledCli('agy', homeDir, platform);
   if (!executable) return { quotas: [], warning: 'Install Antigravity CLI to check account quotas.' };
   try {
     const { stdout } = await run(executable, ['usage', '--json'], {
-      cwd: homeDir, timeout: 8_000, maxBuffer: 512 * 1024, windowsHide: true,
+      cwd: homeDir, env: cliEnvironment(platform), timeout: 8_000, maxBuffer: 512 * 1024, windowsHide: true,
     });
     const quotas = parseAntigravityQuota(JSON.parse(stdout));
     return quotas.length ? { quotas } : { quotas, warning: 'Antigravity CLI returned no percentage quotas for this account.' };

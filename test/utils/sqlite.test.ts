@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { findInstalledCli } from '../../src/utils/executable.js';
 import {
   checkSqliteAvailability,
   isSqliteVersionSupported,
@@ -115,7 +116,8 @@ describe('querySqliteJson', () => {
 
   it('reads rows as parsed JSON from a real SQLite database in readonly mode when sqlite3 >= 3.33 is installed', async (ctx) => {
     const availability = await checkSqliteAvailability();
-    if (!availability.available) {
+    const sqlite = await findInstalledCli('sqlite3', os.homedir(), process.platform);
+    if (!availability.available || !sqlite) {
       ctx.skip();
       return;
     }
@@ -123,7 +125,8 @@ describe('querySqliteJson', () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-sqlite-'));
     const dbPath = path.join(tmpDir, 'sample.sqlite');
     try {
-      execFileSync('sqlite3', [
+      execFileSync(sqlite, [
+        '-batch', '-init', os.devNull,
         dbPath,
         'CREATE TABLE threads (id TEXT, tokens INTEGER); INSERT INTO threads VALUES (\'t1\', 1200), (\'t2\', 800);',
       ]);
