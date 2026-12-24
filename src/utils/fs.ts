@@ -22,6 +22,12 @@ export interface RecentFilesSelection {
   skippedByTotalBytes: number;
 }
 
+export function describeHistoryCoverage(selection: RecentFilesSelection, source: string): string {
+  const skipped = selection.skippedOversized + selection.skippedByCount + selection.skippedByTotalBytes;
+  const coverage = `${source} · ${selection.files.length} files selected`;
+  return skipped ? `Partial · ${coverage} · ${skipped} skipped by scan limits` : coverage;
+}
+
 export const DEFAULT_JSONL_SCAN_LIMITS: Readonly<Required<JsonlScanLimits>> = {
   maxFiles: 100,
   maxFileBytes: 5 * 1024 * 1024,

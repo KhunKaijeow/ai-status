@@ -105,7 +105,7 @@ function renderDetailView(tool: ToolUsage, config: ExtensionConfig, now: Date): 
 
   const statItems: string[] = [];
   if (tool.tokens) {
-    statItems.push(`<div class="stat"><span class="stat-label">Total Tokens</span><span class="stat-value">${escapeHtml(formatTokens(tool.tokens.totalTokens))}</span></div>`);
+    statItems.push(`<div class="stat"><span class="stat-label">Observed Tokens</span><span class="stat-value">${escapeHtml(formatTokens(tool.tokens.totalTokens))}</span></div>`);
   }
   if (tool.sessions !== undefined) {
     statItems.push(`<div class="stat"><span class="stat-label">Sessions</span><span class="stat-value">${escapeHtml(formatNumber(tool.sessions))}</span></div>`);
@@ -315,7 +315,7 @@ export function renderDashboardHtml(
 
   <section class="kpi-bar">
     <div class="kpi"><div class="kpi-label">Detected Tools</div><div class="kpi-value">${escapeHtml(formatNumber(detectedCount))}</div></div>
-    <div class="kpi"><div class="kpi-label">Total Tokens</div><div class="kpi-value">${escapeHtml(formatTokens(totalTokens))}</div></div>
+    <div class="kpi"><div class="kpi-label">Observed Tokens</div><div class="kpi-value">${escapeHtml(formatTokens(totalTokens))}</div></div>
     <div class="kpi"><div class="kpi-label">Total Sessions</div><div class="kpi-value">${escapeHtml(formatNumber(totalSessions))}</div></div>
     <div class="kpi"><div class="kpi-label">Peak Quota</div><div class="kpi-value">${escapeHtml(formatPercent(peakQuota))}</div></div>
   </section>

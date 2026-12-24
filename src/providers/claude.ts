@@ -15,6 +15,7 @@ import {
   readJsonLines,
   resolveJsonlScanLimits,
   selectRecentFiles,
+  describeHistoryCoverage,
 } from '../utils/fs.js';
 import { formatNumber, formatTokens } from '../utils/format.js';
 import { orcaReadingsToQuotaWindows } from '../utils/orcaReadings.js';
@@ -150,6 +151,7 @@ export const claudeProvider: UsageProvider = {
       }
     }
 
+    let historyCoverage: string | undefined;
     if (jsonlFiles.length > 0) {
       dataSources.push('~/.claude/projects/*.jsonl');
       const limits = resolveJsonlScanLimits(ctx.scanLimits);
@@ -157,6 +159,10 @@ export const claudeProvider: UsageProvider = {
         ...limits,
         minMtimeMs: cutoffMs,
       });
+      historyCoverage = describeHistoryCoverage(
+        selected,
+        statsCache ? 'Stats cache and newer project logs' : 'Local project logs'
+      );
 
       for (const { filePath } of selected.files) {
         const lines = await readJsonLines<RawClaudeMessageLine>(filePath, {
@@ -241,6 +247,12 @@ export const claudeProvider: UsageProvider = {
         : undefined;
 
     const extraMetrics: ExtraMetric[] = [];
+    if (historyCoverage || statsCache) {
+      extraMetrics.push({
+        label: 'Token and Model Coverage',
+        value: historyCoverage ?? 'Local stats cache',
+      });
+    }
     if (totalToolCalls > 0) {
       extraMetrics.push({ label: 'Tool Calls', value: formatNumber(totalToolCalls) });
     }

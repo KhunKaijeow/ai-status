@@ -67,7 +67,7 @@ async function showToolDetailsQuickPick(
   items.push({ label: 'Usage Summary', kind: vscode.QuickPickItemKind.Separator });
   if (tool.tokens) {
     items.push({
-      label: '$(symbol-number) Total Tokens',
+      label: '$(symbol-number) Observed Tokens',
       description: formatTokens(tool.tokens.totalTokens),
       detail: [
         tool.tokens.inputTokens !== undefined ? `In: ${formatTokens(tool.tokens.inputTokens)}` : '',

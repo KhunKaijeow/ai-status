@@ -15,6 +15,7 @@ import {
   readJsonLines,
   resolveJsonlScanLimits,
   selectRecentFiles,
+  describeHistoryCoverage,
 } from '../utils/fs.js';
 import { formatNumber, formatTokens } from '../utils/format.js';
 
@@ -199,6 +200,10 @@ export const geminiProvider: UsageProvider = {
       .sort((a, b) => b.totalTokens - a.totalTokens);
 
     const extraMetrics: ExtraMetric[] = [];
+    extraMetrics.push({
+      label: 'Token and Model Coverage',
+      value: describeHistoryCoverage(selectedFiles, 'Local session logs'),
+    });
     if (projects.size > 0) {
       extraMetrics.push({ label: 'Projects', value: formatNumber(projects.size) });
     }

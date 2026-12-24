@@ -16,6 +16,7 @@ import {
   resolveJsonlScanLimits,
   safeStat,
   selectRecentFiles,
+  describeHistoryCoverage,
 } from '../utils/fs.js';
 import { formatDurationMs, formatNumber, formatPercent, formatTokens } from '../utils/format.js';
 import { orcaReadingsToQuotaWindows } from '../utils/orcaReadings.js';
@@ -262,6 +263,10 @@ export const copilotProvider: UsageProvider = {
       .sort((a, b) => b.totalTokens - a.totalTokens);
 
     const extraMetrics: ExtraMetric[] = [];
+    extraMetrics.push({
+      label: 'Token and Model Coverage',
+      value: describeHistoryCoverage(selectedEvents, 'Local event logs'),
+    });
     if (totalPremiumRequests > 0) {
       extraMetrics.push({ label: 'Premium Requests', value: formatNumber(totalPremiumRequests) });
     }
