@@ -18,6 +18,7 @@ import {
   describeHistoryCoverage,
 } from '../utils/fs.js';
 import { formatNumber, formatTokens } from '../utils/format.js';
+import { readClaudeQuota } from './claudeQuota.js';
 
 interface ClaudeStatsCache {
   lastComputedDate?: string;
@@ -90,13 +91,14 @@ export const claudeProvider: UsageProvider = {
     const statsPath = path.join(claudeDir, 'stats-cache.json');
     const projectsDir = path.join(claudeDir, 'projects');
 
-    const [dirExists, statsCache, jsonlFiles] = await Promise.all([
+    const [dirExists, statsCache, jsonlFiles, quotas] = await Promise.all([
       pathExists(claudeDir),
       readJsonFile<ClaudeStatsCache>(statsPath),
       findFilesRecursive(projectsDir, (p) => p.endsWith('.jsonl'), 4),
+      readClaudeQuota(ctx.homeDir, ctx.now),
     ]);
 
-    const detected = dirExists || statsCache !== null || jsonlFiles.length > 0;
+    const detected = dirExists || statsCache !== null || jsonlFiles.length > 0 || quotas.length > 0;
 
     if (!detected) {
       return {
@@ -113,6 +115,7 @@ export const claudeProvider: UsageProvider = {
     }
 
     const dataSources: string[] = [];
+    if (quotas.length) dataSources.push('~/.ai-status/claude-quota.json (Claude Code status line)');
     const modelMap = new Map<string, MutableModelTotals>();
     let totalSessions = 0;
     let totalMessages = 0;
@@ -278,12 +281,12 @@ export const claudeProvider: UsageProvider = {
       id: 'claude',
       name: 'Claude Code',
       detected: true,
-      status: summaryParts.length > 0 ? 'ok' : 'idle',
+      status: summaryParts.length > 0 || quotas.length > 0 ? 'ok' : 'idle',
       summary: summaryParts.join(' · ') || 'Installed (no usage yet)',
       sessions: totalSessions || undefined,
       messages: totalMessages || undefined,
       tokens,
-      quotas: [],
+      quotas,
       models,
       extraMetrics,
       lastActiveAt,

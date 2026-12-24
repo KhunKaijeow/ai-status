@@ -2,8 +2,14 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { createRequire } from 'node:module';
 import type { ProviderContext } from '../../src/types.js';
 import { claudeProvider } from '../../src/providers/claude.js';
+import { readClaudeQuota } from '../../src/providers/claudeQuota.js';
+
+const { writeSnapshot } = createRequire(path.resolve('package.json'))('./resources/claude-quota-statusline.cjs') as {
+  writeSnapshot(payload: unknown, homeDir: string, now: number): Promise<string>;
+};
 
 function makeContext(homeDir: string): ProviderContext {
   return {
@@ -15,6 +21,26 @@ function makeContext(homeDir: string): ProviderContext {
 }
 
 describe('claudeProvider', () => {
+  it('uses only unexpired account quota windows sent by Claude Code status line', async () => {
+    const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-claude-quota-'));
+    try {
+      const now = new Date('2026-12-23T10:00:00Z');
+      await writeSnapshot({
+        session_id: 'do-not-store',
+        rate_limits: {
+          five_hour: { used_percentage: 20, resets_at: now.getTime() / 1000 + 3600 },
+          seven_day: { used_percentage: 60, resets_at: now.getTime() / 1000 + 86400 },
+        },
+      }, tmpHome, now.getTime());
+      expect(await fs.readFile(path.join(tmpHome, '.ai-status', 'claude-quota.json'), 'utf8'))
+        .not.toContain('do-not-store');
+      expect((await readClaudeQuota(tmpHome, now)).map(({ usedPercent }) => usedPercent)).toEqual([20, 60]);
+      expect((await readClaudeQuota(tmpHome, new Date(now.getTime() + 3600000))).map(({ id }) => id))
+        .toEqual(['seven_day']);
+    } finally {
+      await fs.rm(tmpHome, { recursive: true, force: true });
+    }
+  });
   it('parses stats-cache.json and adds newer non-synthetic project JSONL usage', async () => {
     const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-claude-'));
     try {

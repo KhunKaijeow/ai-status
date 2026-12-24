@@ -115,6 +115,15 @@ export function activate(context: vscode.ExtensionContext): void {
       await refresh();
     }
   });
+  const claudeSetupCmd = vscode.commands.registerCommand('aiStatus.copyClaudeQuotaSetup', async () => {
+    const script = context.asAbsolutePath('resources/claude-quota-statusline.cjs');
+    const argument = process.platform === 'win32' ? `"${script}"` : `'${script.replace(/'/g, "'\\''")}'`;
+    const settings = { statusLine: { type: 'command', command: `node ${argument}` } };
+    await vscode.env.clipboard.writeText(JSON.stringify(settings, null, 2));
+    void vscode.window.showInformationMessage(
+      'Claude status line setup copied. Merge it into ~/.claude/settings.json if you do not already use a status line.'
+    );
+  });
 
   const showQuickPickCmd = vscode.commands.registerCommand('aiStatus.showQuickPick', async () => {
     const snapshot = latestSnapshot ?? (await refresh());
@@ -150,6 +159,7 @@ export function activate(context: vscode.ExtensionContext): void {
     dashboard,
     refreshCmd,
     openDashboardCmd,
+    claudeSetupCmd,
     showQuickPickCmd,
     configListener,
     new vscode.Disposable(() => {

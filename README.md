@@ -17,7 +17,7 @@ Local activity is read from each tool's files and databases. Supported account q
 | Tool | Local Data Sources | Metrics Displayed |
 | --- | --- | --- |
 | **Codex** | `~/.codex/state_5.sqlite`, `~/.codex/sessions/**/*.jsonl` | 5h Session & Weekly rate-limit % with reset countdown, plan type, total threads, total tokens, per-model token/thread breakdown, latest session tokens |
-| **Claude Code** | `~/.claude/stats-cache.json`, `~/.claude/projects/*/*.jsonl` | Total tokens (input, output, cache read, cache creation), sessions, messages, tool calls, estimated cost, per-model breakdown |
+| **Claude Code** | `~/.claude/stats-cache.json`, `~/.claude/projects/*/*.jsonl`, optional Claude status line feed | 5-hour and weekly account quota when reported, tokens, sessions, messages, tool calls, estimated cost and model breakdown |
 | **Antigravity** | `agy usage --json` (CLI 1.5.22+), `~/.gemini/antigravity/{conversations,brain}` | Account quota windows and resets when reported, local conversations and brain workspaces |
 | **GitHub Copilot** | `~/.copilot/session-state/*/{workspace.yaml,events.jsonl}`, `~/.copilot/data.db` | Total tokens (input/output/cached), sessions, messages, premium requests, API duration, per-model requests/tokens |
 | **Gemini CLI** | `~/.gemini/tmp/*/chats/session-*.{jsonl,json}`, `~/.gemini/settings.json` | Sessions, distinct projects, messages, token & per-model totals (when recorded), last active time |
@@ -43,6 +43,8 @@ Local activity is read from each tool's files and databases. Supported account q
 - `AI Status: Rescan Local Tools` (`aiStatus.refresh`) — Checks all enabled tools again and updates the Status Bar, Explorer, and Dashboard. Also available in the Dashboard header and Explorer toolbar.
 
 ## Configuration
+
+To enable Claude Code quota, run **AI Status: Copy Claude Quota Status Line Setup** and merge the copied `statusLine` property into `~/.claude/settings.json`. The command requires `node` on PATH. If you already have a status line, keep it and integrate the bundled `resources/claude-quota-statusline.cjs` as an additional consumer of the same JSON input instead of replacing your configuration. Claude reports quota after an API response for supported plans. The bridge keeps only the latest reported quota and reset data in `~/.ai-status/claude-quota.json` and discards expired windows during reads. Repeat setup if the extension's installed path changes.
 
 Background scans reuse bounded in-memory usage data from unchanged Codex, Claude Code, Copilot, and Gemini CLI session files. **Rescan Local Tools** clears the history cache before reading again.
 

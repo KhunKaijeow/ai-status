@@ -50,6 +50,11 @@
         "title": "Rescan Local Tools",
         "category": "AI Status",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "aiStatus.copyClaudeQuotaSetup",
+        "title": "Copy Claude Quota Status Line Setup",
+        "category": "AI Status"
       }
     ],
     "views": {
