@@ -29,6 +29,7 @@ export function dashboardClockLabels(snapshot: UsageSnapshot, now = new Date()):
     }
     for (const quota of tool.quotas) {
       if (quota.resetsAt) labels[`reset:${quota.resetsAt}`] = quotaResetLabel(quota.resetsAt, now);
+      if (quota.observedAt) labels[`observed:${quota.observedAt}`] = `Recorded ${formatRelativeTime(quota.observedAt, now)}`;
     }
   }
   return labels;
@@ -77,12 +78,16 @@ function renderQuotaRow(quota: QuotaWindow, config: ExtensionConfig, now: Date):
     : quota.label;
   const resetLabel = reset ? ` · <span data-clock="reset:${escapeHtml(quota.resetsAt ?? '')}">${escapeHtml(reset)}</span>` : '';
   const meta = `${alternatePercent} ${otherView === 'remaining' ? 'left' : 'used'}${resetLabel}`;
+  const observed = quota.observedAt
+    ? `<span class="quota-observed" data-clock="observed:${escapeHtml(quota.observedAt)}" title="${escapeHtml(quota.observedAt)}">Recorded ${escapeHtml(formatRelativeTime(quota.observedAt, now))}</span>`
+    : '';
 
   return `<div class="quota-row">
     <div class="quota-header">
-      <span class="quota-label">${escapeHtml(label)}</span>
-      <span class="quota-value">${formatPercent(displayedPercent)}${view === 'remaining' ? ' left' : ''} <span class="quota-meta">(${meta})</span></span>
+      <span class="quota-label" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
+      <span class="quota-value">${formatPercent(displayedPercent)}${view === 'remaining' ? ' left' : ' used'}</span>
     </div>
+    <div class="quota-caption"><span class="quota-meta">(${meta})</span>${observed}</div>
     <div class="quota-track" role="progressbar" aria-label="${escapeHtml(label)} ${view}" aria-valuenow="${Math.round(displayedPercent)}" aria-valuemin="0" aria-valuemax="100">
       <div class="quota-fill ${cls}" style="width: ${displayedPercent.toFixed(1)}%"></div>
     </div>
@@ -121,18 +126,30 @@ function renderTokenMixBar(tool: ToolUsage): string {
   </div>`;
 }
 
-function renderDetailView(tool: ToolUsage, config: ExtensionConfig, now: Date): string {
+function renderToolCard(tool: ToolUsage, config: ExtensionConfig, now: Date): string {
+  const pending = tool.pendingQuotas?.map((quota) => `<div class="quota-header pending-quota">
+    <span class="quota-label" title="${escapeHtml(quota.label)}">${escapeHtml(quota.label)}</span>
+    <span>Awaiting a fresh reading</span>
+  </div>`).join('') ?? '';
   const quotasHtml =
-    tool.quotas.length > 0
+    tool.quotas.length > 0 || pending
       ? `<div class="section">
           <div class="section-title">Quotas &amp; Rate Limits</div>
           ${tool.quotas.map((q) => renderQuotaRow(q, config, now)).join('')}
+          ${pending}
         </div>`
       : '';
 
   const statItems: string[] = [];
   if (tool.tokens) {
     statItems.push(`<div class="stat"><span class="stat-label">Observed Tokens</span><span class="stat-value">${escapeHtml(formatTokens(tool.tokens.totalTokens))}</span></div>`);
+    for (const [label, amount] of [
+      ['Input', tool.tokens.inputTokens], ['Output', tool.tokens.outputTokens],
+      ['Cache read', tool.tokens.cachedInputTokens], ['Cache creation', tool.tokens.cacheCreationTokens],
+      ['Reasoning', tool.tokens.reasoningTokens],
+    ] as const) {
+      if (amount !== undefined) statItems.push(`<div class="stat"><span class="stat-label">${label}</span><span class="stat-value">${formatTokens(amount)}</span></div>`);
+    }
   }
   if (tool.sessions !== undefined) {
     statItems.push(`<div class="stat"><span class="stat-label">Sessions</span><span class="stat-value">${escapeHtml(formatNumber(tool.sessions))}</span></div>`);
@@ -141,7 +158,7 @@ function renderDetailView(tool: ToolUsage, config: ExtensionConfig, now: Date): 
     statItems.push(`<div class="stat"><span class="stat-label">Messages</span><span class="stat-value">${escapeHtml(formatNumber(tool.messages))}</span></div>`);
   }
   for (const extra of tool.extraMetrics) {
-    statItems.push(`<div class="stat"><span class="stat-label">${escapeHtml(extra.label)}</span><span class="stat-value">${escapeHtml(extra.value)}</span></div>`);
+    statItems.push(`<div class="stat"><span class="stat-label" title="${escapeHtml(extra.label)}">${escapeHtml(extra.label)}</span><span class="stat-value" title="${escapeHtml(extra.value)}">${escapeHtml(extra.value)}</span></div>`);
   }
   const statsHtml =
     statItems.length > 0 ? `<div class="stats-grid">${statItems.join('')}</div>` : '';
@@ -156,16 +173,15 @@ function renderDetailView(tool: ToolUsage, config: ExtensionConfig, now: Date): 
           <div class="section-title">Models</div>
           <div class="model-list">
             ${tool.models
-              .slice(0, 5)
               .map((m) => {
                 const share =
                   totalModelTokens > 0
-                    ? Math.min(100, Math.max(2, Math.round((m.totalTokens / totalModelTokens) * 100)))
+                    ? Math.min(100, Math.max(0, Math.round((m.totalTokens / totalModelTokens) * 100)))
                     : 0;
                 return `<div class="model-item">
                   <div class="model-row">
-                    <span class="model-name">${escapeHtml(m.model)}</span>
-                    <span class="model-val">${escapeHtml(formatTokens(m.totalTokens))} tok (${share}%)</span>
+                    <span class="model-name" title="${escapeHtml(m.model)}">${escapeHtml(m.model)}</span>
+                    <span class="model-val">${formatTokens(m.totalTokens)} tok (${share}%)${m.sessions !== undefined ? ` · ${formatNumber(m.sessions)} sess` : ''}${m.requests !== undefined ? ` · ${formatNumber(m.requests)} req` : ''}</span>
                   </div>
                   <div class="model-bar-track">
                     <div class="model-bar-fill" style="width: ${share}%"></div>
@@ -207,63 +223,20 @@ function renderDetailView(tool: ToolUsage, config: ExtensionConfig, now: Date): 
     footerItems.push(escapeHtml(tool.dataSources.join(', ')));
   }
 
-  return `<div class="detail-head">
+  return `<article class="tool-card ${cardAccentClass(tool, config)}" data-tool-id="${escapeHtml(tool.id)}"><div class="detail-head">
       <div class="card-title-group">
-        <span class="detail-title">${escapeHtml(tool.name)}</span>
+        <h2 class="detail-title" title="${escapeHtml(tool.name)}">${escapeHtml(tool.name)}</h2>
         ${tool.plan ? `<span class="pill">${escapeHtml(tool.plan)}</span>` : ''}
       </div>
       <div class="detail-head-actions">
         <span class="badge badge-${tool.status}">${escapeHtml(tool.status === 'ok' ? 'Active' : tool.status)}</span>
-        <button class="detail-close-btn" type="button" data-close-detail="true" aria-label="Close details">Close ✕</button>
       </div>
     </div>
     ${warningHtml}
     ${errorHtml}
     ${bodyCols ? `<div class="detail-body">${bodyCols}</div>` : ''}
     ${fallbackSummary}
-    ${footerItems.length > 0 ? `<div class="card-foot">${footerItems.join(' · ')}</div>` : ''}`;
-}
-
-function renderCompactCard(tool: ToolUsage, config: ExtensionConfig, now: Date): string {
-  const statusLabel =
-    tool.status === 'ok'
-      ? 'Active'
-      : tool.status === 'idle'
-        ? 'Idle'
-        : tool.status === 'error'
-          ? 'Error'
-          : 'Not Detected';
-
-  const accent = cardAccentClass(tool, config);
-  const peakQuota =
-    tool.quotas.length > 0
-      ? [...tool.quotas].sort((a, b) => b.usedPercent - a.usedPercent)[0]
-      : undefined;
-
-  const primaryVisual = peakQuota
-    ? renderQuotaRow(peakQuota, config, now)
-    : `<p class="compact-metric">${escapeHtml(tool.summary)}</p>`;
-
-  const activeText = tool.lastActiveAt
-    ? activeLabel(tool.lastActiveAt, now)
-    : tool.status === 'idle'
-      ? 'Idle'
-      : 'Local';
-
-  return `<article class="card-compact ${accent}" role="button" tabindex="0" aria-expanded="false" aria-controls="detailPanel" data-tool-id="${escapeHtml(tool.id)}">
-    <div class="card-head">
-      <div class="card-title-group">
-        <h2>${escapeHtml(tool.name)}</h2>
-        ${tool.plan ? `<span class="pill">${escapeHtml(tool.plan)}</span>` : ''}
-      </div>
-      <span class="badge badge-${tool.status}">${escapeHtml(statusLabel)}</span>
-    </div>
-    ${primaryVisual}
-    <div class="compact-foot">
-      <span>${activeText}</span>
-      <span class="click-hint">Click for details</span>
-    </div>
-    <template class="card-details-template">${renderDetailView(tool, config, now)}</template>
+    ${footerItems.length > 0 ? `<div class="card-foot">${footerItems.join(' · ')}</div>` : ''}
   </article>`;
 }
 
@@ -278,7 +251,7 @@ function renderGroupSection(
   }
   return `<section class="group-section">
     <h3 class="group-heading">${escapeHtml(title)} (${tools.length})</h3>
-    <div class="grid">${tools.map((tool) => renderCompactCard(tool, config, now)).join('')}</div>
+    <div class="grid">${tools.map((tool) => renderToolCard(tool, config, now)).join('')}</div>
   </section>`;
 }
 
@@ -304,8 +277,8 @@ export function renderDashboardHtml(
     return max;
   }, 0);
 
-  const quotaTracked = visibleTools.filter((t) => t.quotas.length > 0);
-  const activityOnly = visibleTools.filter((t) => t.quotas.length === 0);
+  const quotaTracked = visibleTools.filter((t) => t.quotas.length > 0 || t.pendingQuotas?.length);
+  const activityOnly = visibleTools.filter((t) => t.quotas.length === 0 && !t.pendingQuotas?.length);
 
   const noticesHtml =
     snapshot.warnings && snapshot.warnings.length > 0
@@ -352,8 +325,6 @@ export function renderDashboardHtml(
     <div class="kpi"><div class="kpi-label">Total Sessions</div><div class="kpi-value">${escapeHtml(formatNumber(totalSessions))}</div></div>
     <div class="kpi"><div class="kpi-label">${config.quotaView === 'remaining' ? 'Lowest Quota Remaining' : 'Peak Quota'}</div><div class="kpi-value">${snapshot.tools.some((tool) => tool.quotas.length > 0) ? formatPercent(quotaViewPercent(peakQuota, config.quotaView)) : '—'}</div></div>
   </section>
-
-  <section id="detailPanel" class="detail-panel" aria-live="polite" hidden></section>
 
   ${noticesHtml}
 
@@ -436,17 +407,14 @@ export function renderDashboardHtml(
       refreshButton.textContent = 'Scanning…';
       vscode.postMessage({ type: 'refresh' });
     });
-    window.addEventListener('message', ({ data }) => {
     document.getElementById('openQuotaSettings')?.addEventListener('click', () => {
       vscode.postMessage({ type: 'openQuotaSettings' });
     });
+    window.addEventListener('message', ({ data }) => {
       if (data?.type !== 'clock') return;
-      const scopes = [document, ...Array.from(document.querySelectorAll('.card-details-template'), (tpl) => tpl.content)];
-      for (const scope of scopes) {
-        for (const element of scope.querySelectorAll('[data-clock]')) {
-          const label = data.labels[element.dataset.clock];
-          if (typeof label === 'string' && element.textContent !== label) element.textContent = label;
-        }
+      for (const element of document.querySelectorAll('[data-clock]')) {
+        const label = data.labels[element.dataset.clock];
+        if (typeof label === 'string' && element.textContent !== label) element.textContent = label;
       }
       refreshButton.disabled = false;
       refreshButton.textContent = 'Rescan Local Tools';
@@ -494,75 +462,6 @@ export function renderDashboardHtml(
       });
     }
 
-    const detailPanel = document.getElementById('detailPanel');
-    const cards = Array.from(document.querySelectorAll('.card-compact'));
-    let selectedCard = null;
-
-    function updateHint(card, isSelected) {
-      const hint = card.querySelector('.click-hint');
-      if (hint) {
-        hint.textContent = isSelected ? 'Hide details' : 'Click for details';
-      }
-    }
-
-    function closeDetails(restoreFocus) {
-      if (!selectedCard || !detailPanel) return;
-      const prev = selectedCard;
-      prev.classList.remove('selected');
-      prev.setAttribute('aria-expanded', 'false');
-      updateHint(prev, false);
-      selectedCard = null;
-      vscode.setState({ ...vscode.getState(), selectedToolId: undefined });
-      detailPanel.hidden = true;
-      detailPanel.innerHTML = '';
-      if (restoreFocus) {
-        prev.focus();
-      }
-    }
-
-    function toggleCard(card, scroll = true) {
-      if (!detailPanel) return;
-      if (selectedCard === card) {
-        closeDetails(false);
-        return;
-      }
-      if (selectedCard) {
-        selectedCard.classList.remove('selected');
-        selectedCard.setAttribute('aria-expanded', 'false');
-        updateHint(selectedCard, false);
-      }
-      const tpl = card.querySelector('.card-details-template');
-      if (!tpl) return;
-      selectedCard = card;
-      vscode.setState({ ...vscode.getState(), selectedToolId: card.dataset.toolId });
-      card.classList.add('selected');
-      card.setAttribute('aria-expanded', 'true');
-      updateHint(card, true);
-      detailPanel.innerHTML = '';
-      detailPanel.appendChild(tpl.content.cloneNode(true));
-      detailPanel.hidden = false;
-      const closeBtn = detailPanel.querySelector('[data-close-detail="true"]');
-      closeBtn?.addEventListener('click', () => closeDetails(true));
-      if (scroll) detailPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-
-    for (const card of cards) {
-      card.addEventListener('click', () => toggleCard(card));
-      card.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          toggleCard(card);
-        }
-      });
-    }
-    const restoredCard = cards.find((card) => card.dataset.toolId === vscode.getState()?.selectedToolId);
-    if (restoredCard) toggleCard(restoredCard, false);
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && selectedCard && !document.getElementById('overviewPanel').hidden) {
-        closeDetails(true);
-      }
-    });
   </script>
 </body>
 </html>`;

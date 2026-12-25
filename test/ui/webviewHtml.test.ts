@@ -88,15 +88,8 @@ describe('renderDashboardHtml', () => {
     expect(html).toContain('data-provider="copilot" />');
     expect(html.match(/<input type="checkbox" data-provider=/g)).toHaveLength(7);
     expect(html).toContain('vscode.getState()?.activeTab');
-    expect(html).toContain('vscode.getState()?.selectedToolId');
-    expect(html).toContain('card-compact');
-    expect(html).toContain('role="button"');
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('id="detailPanel"');
-    expect(html).toContain('detail-close-btn');
-    expect(html).toContain('card-details-template');
-    expect(html).toContain('Click for details');
-    expect(html).toContain("e.key === 'Enter' || e.key === ' '");
+    expect(html).toContain('class="detail-body"');
+    expect(html).not.toContain('id="detailPanel"');
     // Floating hover popover trigger must be completely removed
     expect(html).not.toContain('id="hoverPopover"');
     expect(html).not.toContain('mouseenter');

@@ -7,7 +7,7 @@ Local activity is read from each tool's files and databases. Supported account q
 ## Features
 
 - **Status Bar Usage Groups**: Shows quota progress as five-segment bars such as `▰▱▱▱▱`, grouped by tool with `│` separators. The 5-hour and weekly settings control inline display. Hover to see every reported window grouped by tool, with its percentage and reset time when available. Click to open the Dashboard.
-- **Click-to-Detail Webview Dashboard (`AI Status: Open Dashboard`)**: Groups Quota-Tracked and Local Activity tools into compact cards. Click any card (or press `Enter` / `Space`) to expand its full-width inline detail panel with rounded CSS quota bars, stacked token breakdown bars, and per-model usage bars; click again, click **Close**, or press `Escape` to dismiss.
+- **Webview Dashboard (`AI Status: Open Dashboard`)**: Groups Quota-Tracked and Local Activity tools into cards that show all collected quota windows, token breakdowns, and per-model usage inline.
 - **Explorer Sidebar (`AI Status`)**: Flat list of detected AI tools in the Explorer view — hover any tool item to inspect its complete per-tool breakdown, quota bars, and model shares without expanding nested tree nodes, or click to open the Dashboard.
 - **Quick-Pick Summary (`AI Status: Show Summary`)**: Keyboard-friendly Command Palette menu with drill-down into quotas, tokens, models, and local data sources.
 - **Fast & Bounded Local Scanning**: Bundled with `esbuild` with zero native Node dependencies, and caps JSONL history scanning (preferring the most recently modified files) so 60-second background refreshes stay fast even on large local histories.
@@ -53,6 +53,8 @@ Successful SQLite query results are reused for up to five minutes while quota so
 The Dashboard defers rendering while hidden and updates only its time labels when the underlying data is unchanged.
 
 Open the Dashboard's **Settings** tab to edit any AI Status setting. Changes are saved to VS Code as you edit. **Rescan Local Tools** is available from either Dashboard tab.
+
+When a Codex quota window passes its reset time, AI Status marks it as awaiting a fresh reading and excludes the old percentage from alerts. **Rescan Local Tools** can read the current account limits through Codex App Server in a trusted workspace when **Allow Online Quota Checks** is enabled in VS Code User Settings. Starting a new Codex request can also provide an updated reading through the local session files.
 
 | Setting | Default | Description |
 | --- | --- | --- |
