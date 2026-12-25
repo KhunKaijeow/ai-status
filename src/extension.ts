@@ -68,11 +68,19 @@ export function activate(context: vscode.ExtensionContext): void {
     refreshInFlight = collectAllUsage({
       enabledProviders: config.enabledProviders, historyCache, sqliteMetricsCache, now,
       canRunCli: () => vscode.workspace.isTrusted,
-      readLiveQuotas: (provider, load) => {
+      readLiveQuotas: async (provider, load) => {
         const preferences = readOnlinePreferences();
         const mode = !preferences.allowOnlineQuotaChecks ? 'disabled'
           : forceLiveQuotas ? 'manual' : provider !== 'codex' && preferences.autoRefreshLiveQuotas ? 'automatic' : 'cached';
-        return liveQuotaCache.read(provider, load, mode, now);
+        const result = await liveQuotaCache.read(provider, load, mode, now);
+        if (provider === 'codex' || result.quotas.length || result.warning) return result;
+        if (mode === 'disabled') {
+          return { ...result, warning: 'Account quotas are off. Enable AI Status: Allow Online Quota Checks in VS Code User Settings and rescan.' };
+        }
+        if (mode === 'cached') {
+          return { ...result, warning: 'No current account quota reading. Select Refresh or Rescan Local Tools to check it.' };
+        }
+        return result;
       },
     })
       .then((snapshot) => {
