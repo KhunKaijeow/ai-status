@@ -52,7 +52,7 @@ Successful SQLite query results are reused for up to five minutes while quota so
 
 The Dashboard defers rendering while hidden and updates only its time labels when the underlying data is unchanged.
 
-Open the Dashboard's **Settings** tab to edit any AI Status setting. Changes are saved to VS Code as you edit. **Rescan Local Tools** is available from either Dashboard tab.
+Open the Dashboard's **Settings** tab to edit AI Status settings. **Refresh** updates usage and SQLite metrics immediately while reusing cached parses of unchanged session files. **Rescan Local Tools** also clears the session file cache before refreshing.
 
 The Overview's **CLI setup and sign-in** section explains which quota sources use a CLI. **Install CLI** opens the provider's official instructions and **Sign in** opens its login command in a VS Code terminal in a trusted workspace.
 

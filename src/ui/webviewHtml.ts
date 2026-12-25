@@ -336,7 +336,10 @@ export function renderDashboardHtml(
       <h1>AI Status</h1>
       <div class="subtitle" data-clock="updated">Updated ${escapeHtml(formatRelativeTime(snapshot.collectedAt, now))}</div>
     </div>
-    <button class="refresh-btn" id="refreshBtn" type="button">Rescan Local Tools</button>
+    <div class="header-actions">
+      <button class="refresh-btn" id="refreshBtn" data-usage-action="refresh" type="button">Refresh</button>
+      <button class="refresh-btn" data-usage-action="rescan" type="button">Rescan Local Tools</button>
+    </div>
   </header>
 
   <nav class="dashboard-tabs" role="tablist" aria-label="AI Status views">
@@ -428,12 +431,14 @@ export function renderDashboardHtml(
 
   <script nonce="${escapeHtml(options.nonce)}">
     const vscode = acquireVsCodeApi();
-    const refreshButton = document.getElementById('refreshBtn');
-    refreshButton.addEventListener('click', () => {
-      refreshButton.disabled = true;
-      refreshButton.textContent = 'Scanning…';
-      vscode.postMessage({ type: 'refresh' });
-    });
+    const refreshButtons = [...document.querySelectorAll('[data-usage-action]')];
+    for (const button of refreshButtons) {
+      button.addEventListener('click', () => {
+        for (const control of refreshButtons) control.disabled = true;
+        button.textContent = button.dataset.usageAction === 'refresh' ? 'Refreshing…' : 'Scanning…';
+        vscode.postMessage({ type: button.dataset.usageAction });
+      });
+    }
     document.getElementById('openQuotaSettings')?.addEventListener('click', () => {
       vscode.postMessage({ type: 'openQuotaSettings' });
     });
@@ -448,13 +453,17 @@ export function renderDashboardHtml(
       setup.addEventListener('toggle', () => vscode.setState({ ...vscode.getState(), cliSetupOpen: setup.open }));
     }
     window.addEventListener('message', ({ data }) => {
+      if (data?.type === 'usageRefreshComplete') {
+        for (const button of refreshButtons) {
+          button.disabled = false;
+          button.textContent = button.dataset.usageAction === 'refresh' ? 'Refresh' : 'Rescan Local Tools';
+        }
+      }
       if (data?.type !== 'clock') return;
       for (const element of document.querySelectorAll('[data-clock]')) {
         const label = data.labels[element.dataset.clock];
         if (typeof label === 'string' && element.textContent !== label) element.textContent = label;
       }
-      refreshButton.disabled = false;
-      refreshButton.textContent = 'Rescan Local Tools';
     });
 
     const tabs = Array.from(document.querySelectorAll('.dashboard-tabs [role="tab"]'));

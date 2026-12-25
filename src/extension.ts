@@ -94,17 +94,19 @@ export function activate(context: vscode.ExtensionContext): void {
     return refreshInFlight;
   };
 
-  const rescan = async (force = true): Promise<void> => {
+  const rescan = async (force = true, clearCaches = force): Promise<void> => {
     if (refreshInFlight) {
       await refreshInFlight.catch(() => undefined);
     }
-    if (force) {
+    if (clearCaches) {
       historyCache.clear();
+    }
+    if (force) {
       sqliteMetricsCache.clear();
     }
     await refresh(force);
   };
-  const dashboard = new DashboardPanel(rescan);
+  const dashboard = new DashboardPanel((clearCaches) => rescan(true, clearCaches));
 
   const reschedule = (): void => {
     if (timer) {

@@ -36,6 +36,7 @@ export const DASHBOARD_CSS = `
     }
     h1 { margin: 0; font-size: 18px; font-weight: 600; }
     .subtitle { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     button.refresh-btn {
       background: var(--vscode-button-background, #0e639c);
       color: var(--vscode-button-foreground, #fff);

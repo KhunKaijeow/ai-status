@@ -66,7 +66,9 @@ describe('renderDashboardHtml', () => {
 
     expect(html).toContain('nonce="test-nonce-123"');
     expect(html).toContain('>Rescan Local Tools</button>');
-    expect(html).toContain("vscode.postMessage({ type: 'refresh' })");
+    expect(html).toContain('data-usage-action="refresh" type="button">Refresh');
+    expect(html).toContain('data-usage-action="rescan"');
+    expect(html).toContain("vscode.postMessage({ type: button.dataset.usageAction })");
     expect(html).toContain('aria-controls="overviewPanel"');
     expect(html).toContain('aria-controls="settingsPanel"');
     expect(html).toContain('aria-labelledby="settingsTab" tabindex="0" hidden');

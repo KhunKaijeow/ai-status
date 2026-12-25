@@ -14,7 +14,7 @@ export class DashboardPanel implements vscode.Disposable {
   private latestConfig: ExtensionConfig | undefined;
   private rendered: { snapshot: UsageSnapshot; config: ExtensionConfig } | undefined;
 
-  constructor(private readonly onRefreshRequested: () => Promise<void>) {}
+  constructor(private readonly onRefreshRequested: (clearCaches: boolean) => Promise<void>) {}
 
   show(snapshot: UsageSnapshot | undefined, config: ExtensionConfig): void {
     this.latestSnapshot = snapshot;
@@ -42,10 +42,15 @@ export class DashboardPanel implements vscode.Disposable {
     });
     this.panel.onDidChangeViewState(() => this.render());
 
-    this.panel.webview.onDidReceiveMessage(async (msg: { type?: string; key?: unknown; value?: unknown; provider?: unknown }) => {
+    const webview = this.panel.webview;
+    webview.onDidReceiveMessage(async (msg: { type?: string; key?: unknown; value?: unknown; provider?: unknown }) => {
       try {
-        if (msg?.type === 'refresh') {
-          await this.onRefreshRequested();
+        if (msg?.type === 'refresh' || msg?.type === 'rescan') {
+          try {
+            await this.onRefreshRequested(msg.type === 'rescan');
+          } finally {
+            void webview.postMessage({ type: 'usageRefreshComplete' });
+          }
         } else if (msg?.type === 'openQuotaSettings') {
           await vscode.commands.executeCommand('workbench.action.openSettings', 'aiStatus.allowOnlineQuotaChecks');
         } else if (msg?.type === 'claudeQuotaSetup') {
