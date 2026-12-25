@@ -2,7 +2,7 @@
 
 **AI Status** is a lightweight, local-first TypeScript VS Code extension that inspects AI coding tools installed on your machine and displays their token consumption, session counts, model breakdowns, and rate-limit quotas directly inside VS Code.
 
-Local activity is read from each tool's files and databases. Supported account quota queries use the tool's own signed-in CLI on manual rescan or when automatic live checks are enabled.
+AI Status refreshes local usage when VS Code starts. In a trusted workspace with **Allow Online Quota Checks** enabled in VS Code User Settings, the startup refresh also checks supported account quotas through each tool's signed-in CLI. The **Auto Refresh Live Quotas** setting controls later background quota checks.
 
 ## Features
 

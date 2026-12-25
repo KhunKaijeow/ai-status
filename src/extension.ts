@@ -194,7 +194,8 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   reschedule();
-  void refresh();
+  // Fetch live quotas once at startup when the user has granted online access.
+  void refresh(true);
 }
 
 export function deactivate(): void {
