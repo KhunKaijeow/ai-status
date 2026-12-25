@@ -122,10 +122,10 @@ export function renderSummaryTooltipMarkdown(
     const title = summary
       ? `**${escapeMarkdownInline(name)}** &nbsp;·&nbsp; ${muted(summary)}`
       : `**${escapeMarkdownInline(name)}**`;
-    if (tool.quotas.length === 0) return title;
-
     const rows = tool.quotas.map((quota) => renderQuotaRow(quota, config, now, 72)).join('');
-    return `${title}\n\n<table>${tableHeader}<tbody>${rows}</tbody></table>`;
+    const pending = tool.pendingQuotas?.map((quota) => muted(`${quota.label} · Awaiting a fresh reading`)).join('<br/>');
+    return [title, rows ? `<table>${tableHeader}<tbody>${rows}</tbody></table>` : '', pending, tool.warning && muted(tool.warning)]
+      .filter(Boolean).join('\n\n');
   });
 
   const footer = `${ACTION_FOOTER} &nbsp;${muted('· Click item for Dashboard')}`;

@@ -17,6 +17,7 @@ import {
   selectRecentFiles,
 } from '../utils/fs.js';
 import { formatNumber, formatPercent, formatTokens } from '../utils/format.js';
+import { readCodexAccountQuota } from './codexQuota.js';
 
 interface ThreadSummaryRow extends Record<string, unknown> {
   thread_count: number;
@@ -57,7 +58,8 @@ function unixToIso(ts: number | null | undefined): string | undefined {
     return undefined;
   }
   const ms = ts > 1e12 ? ts : ts * 1000;
-  return new Date(ms).toISOString();
+  const date = new Date(ms);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
 }
 
 async function scanRecentRollouts(
@@ -71,7 +73,7 @@ async function scanRecentRollouts(
 
   const limits = resolveJsonlScanLimits({ maxFiles: 12, ...scanLimits });
   const selected = await selectRecentFiles(files, limits);
-  let quotas: QuotaWindow[] = [];
+  const quotas = new Map<string, QuotaWindow>();
   let plan: string | undefined;
   let latestTimestamp = selected.latestMtimeMs === undefined
     ? undefined
@@ -115,51 +117,25 @@ async function scanRecentRollouts(
         }
       }
 
-      if (quotas.length === 0 && payload.rate_limits && typeof payload.rate_limits === 'object') {
-        const rl = payload.rate_limits as {
-          plan_type?: string;
-          primary?: RawRateWindow;
-          secondary?: RawRateWindow;
-        };
-        if (typeof rl.plan_type === 'string' && rl.plan_type) {
-          plan = rl.plan_type;
-        }
-        const extracted: QuotaWindow[] = [];
-        if (rl.primary && typeof rl.primary.used_percent === 'number') {
-          extracted.push({
-            id: 'session',
-            label: '5h Session',
-            usedPercent: rl.primary.used_percent,
-            windowMinutes: rl.primary.window_minutes ?? 300,
-            resetsAt: unixToIso(rl.primary.resets_at),
-            source: 'codex-rollout',
-          });
-        }
-        if (rl.secondary && typeof rl.secondary.used_percent === 'number') {
-          extracted.push({
-            id: 'weekly',
-            label: 'Weekly',
-            usedPercent: rl.secondary.used_percent,
-            windowMinutes: rl.secondary.window_minutes ?? 10080,
-            resetsAt: unixToIso(rl.secondary.resets_at),
-            source: 'codex-rollout',
-          });
-        }
-        if (extracted.length > 0) {
-          quotas = extracted;
-        }
+      const limits = payload.rate_limits as { plan_type?: string; primary?: RawRateWindow; secondary?: RawRateWindow } | undefined;
+      if (!limits) continue;
+      const observedAt = typeof entry.timestamp === 'string' && Number.isFinite(Date.parse(entry.timestamp))
+        ? entry.timestamp : new Date(file.stat.mtimeMs).toISOString();
+      plan ??= limits.plan_type;
+      for (const [window, fallback] of [[limits.primary, 300], [limits.secondary, 10080]] as const) {
+        const usedPercent = window?.used_percent;
+        if (typeof usedPercent !== 'number' || !Number.isFinite(usedPercent) || usedPercent < 0 || usedPercent > 100) continue;
+        const windowMinutes = window?.window_minutes ?? fallback;
+        const id = windowMinutes === 300 ? 'session' : windowMinutes === 10080 ? 'weekly' : String(windowMinutes);
+        const label = windowMinutes === 300 ? '5h Session' : windowMinutes === 10080 ? 'Weekly' : windowMinutes + 'm';
+        const previous = quotas.get(id)?.observedAt;
+        if (previous && Date.parse(previous) >= Date.parse(observedAt)) continue;
+        quotas.set(id, { id, label, windowMinutes, usedPercent, resetsAt: unixToIso(window?.resets_at), observedAt, source: 'codex-rollout' });
       }
-
-      if (quotas.length > 0 && recentSessionTokens) {
-        break;
-      }
-    }
-    if (quotas.length > 0 && recentSessionTokens) {
-      break;
     }
   }
 
-  return { quotas, plan, latestTimestamp, recentSessionTokens, rolloutCount: files.length };
+  return { quotas: [...quotas.values()], plan, latestTimestamp, recentSessionTokens, rolloutCount: files.length };
 }
 
 export const codexProvider: UsageProvider = {
@@ -171,13 +147,14 @@ export const codexProvider: UsageProvider = {
     const stateDbPath = path.join(codexDir, 'state_5.sqlite');
     const sessionsDir = path.join(codexDir, 'sessions');
 
-    const [dirExists, dbExists, rolloutScan] = await Promise.all([
+    const [dirExists, dbExists, rolloutScan, live] = await Promise.all([
       pathExists(codexDir),
       pathExists(stateDbPath),
       scanRecentRollouts(sessionsDir, ctx),
+      ctx.readLiveQuotas?.('codex', () => readCodexAccountQuota(ctx.homeDir, ctx.platform)),
     ]);
 
-    const detected = dirExists || dbExists || rolloutScan.rolloutCount > 0;
+    const detected = dirExists || dbExists || rolloutScan.rolloutCount > 0 || Boolean(live?.quotas.length);
 
     if (!detected) {
       return {
@@ -232,7 +209,23 @@ export const codexProvider: UsageProvider = {
       dataSources.push('~/.codex/sessions/*.jsonl');
     }
 
-    const quotas = rolloutScan.quotas;
+    const byId = new Map(rolloutScan.quotas.map((quota) => [quota.id, quota]));
+    for (const quota of live?.quotas ?? []) {
+      const local = byId.get(quota.id);
+      if (!local?.observedAt || !quota.observedAt || Date.parse(quota.observedAt) >= Date.parse(local.observedAt)) {
+        byId.set(quota.id, quota);
+      }
+    }
+    const quotas: QuotaWindow[] = [];
+    const pendingQuotas: NonNullable<ToolUsage['pendingQuotas']> = [];
+    for (const quota of byId.values()) {
+      if (quota.resetsAt && Date.parse(quota.resetsAt) <= ctx.now.getTime()) {
+        pendingQuotas.push({ id: quota.id, label: quota.label, resetsAt: quota.resetsAt, observedAt: quota.observedAt });
+      } else {
+        quotas.push(quota);
+      }
+    }
+    if (quotas.some((quota) => quota.source === 'Codex App Server')) dataSources.push('Codex App Server');
 
     const tokens: TokenUsage | undefined =
       totalTokens !== undefined
@@ -280,6 +273,8 @@ export const codexProvider: UsageProvider = {
       sessions: sessions ?? (rolloutScan.rolloutCount || undefined),
       tokens,
       quotas,
+      ...(pendingQuotas.length ? { pendingQuotas } : {}),
+      ...(live?.warning ? { warning: live.warning } : {}),
       models,
       extraMetrics,
       lastActiveAt,

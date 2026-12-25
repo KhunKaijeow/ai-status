@@ -71,7 +71,7 @@ export function activate(context: vscode.ExtensionContext): void {
       readLiveQuotas: (provider, load) => {
         const preferences = readOnlinePreferences();
         const mode = !preferences.allowOnlineQuotaChecks ? 'disabled'
-          : forceLiveQuotas ? 'manual' : preferences.autoRefreshLiveQuotas ? 'automatic' : 'cached';
+          : forceLiveQuotas ? 'manual' : provider !== 'codex' && preferences.autoRefreshLiveQuotas ? 'automatic' : 'cached';
         return liveQuotaCache.read(provider, load, mode, now);
       },
     })

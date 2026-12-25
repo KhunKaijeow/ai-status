@@ -25,6 +25,7 @@ export interface QuotaWindow {
   resetsAt?: string;
   accountLabel?: string;
   source?: string;
+  observedAt?: string;
 }
 
 export interface TokenUsage {
@@ -65,6 +66,7 @@ export interface ToolUsage {
   messages?: number;
   tokens?: TokenUsage;
   quotas: QuotaWindow[];
+  pendingQuotas?: Array<Pick<QuotaWindow, 'id' | 'label' | 'resetsAt' | 'observedAt'>>;
   models: ModelUsage[];
   extraMetrics: ExtraMetric[];
   lastActiveAt?: string;

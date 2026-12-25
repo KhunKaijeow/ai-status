@@ -3,13 +3,14 @@ import { access, realpath, stat } from 'node:fs/promises';
 import * as path from 'node:path';
 import { listDirEntries } from './fs.js';
 
-type SupportedCli = 'agy' | 'copilot' | 'sqlite3';
+type SupportedCli = 'agy' | 'codex' | 'copilot' | 'sqlite3';
 const WINDOWS_INSTALLS: Record<SupportedCli, { directory: string[]; winget?: string }> = {
   agy: { directory: ['agy', 'bin'] },
+  codex: { directory: ['Programs', 'OpenAI', 'Codex', 'bin'], winget: 'OpenAI.Codex' },
   copilot: { directory: ['GitHubCopilotCLI'], winget: 'GitHub.Copilot' },
   sqlite3: { directory: ['SQLite'], winget: 'SQLite.SQLite' },
 };
-const MAC_FORMULA: Record<SupportedCli, string> = { agy: 'antigravity-cli', copilot: 'copilot-cli', sqlite3: 'sqlite' };
+const MAC_FORMULA: Record<SupportedCli, string> = { agy: 'antigravity-cli', codex: 'codex', copilot: 'copilot-cli', sqlite3: 'sqlite' };
 
 function isInside(directory: string, file: string): boolean {
   const relative = path.relative(directory, file);
@@ -22,6 +23,7 @@ export async function findInstalledCli(
   const directories = [path.join(homeDir, '.local', 'bin')];
   const trustedTargets: string[] = [];
   if (name === 'agy') directories.push(path.join(homeDir, '.gemini', 'bin'));
+  if (name === 'codex') directories.push(path.join(homeDir, '.codex', 'bin'));
   if (platform === 'win32') {
     const local = path.join(homeDir, 'AppData', 'Local');
     const install = WINDOWS_INSTALLS[name];
