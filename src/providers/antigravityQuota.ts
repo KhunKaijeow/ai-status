@@ -42,7 +42,18 @@ export async function readAntigravityQuota(homeDir: string, platform: NodeJS.Pla
     });
     const quotas = parseAntigravityQuota(JSON.parse(stdout));
     return quotas.length ? { quotas } : { quotas, warning: 'Antigravity CLI returned no percentage quotas for this account.' };
-  } catch {
-    return { quotas: [], warning: 'Antigravity quota unavailable. Check your CLI version and sign-in.' };
+  } catch (error) {
+    const failure = error as { code?: string | number; killed?: boolean; stdout?: string; stderr?: string };
+    const details = `${failure.stderr ?? ''}\n${failure.stdout ?? ''}`;
+    if (/keyring.*access is denied|credential manager.*access is denied/i.test(details)) {
+      return { quotas: [], retryable: true, warning: 'Antigravity CLI could not access Windows Credential Manager. Try Refresh once Windows sign-in is ready.' };
+    }
+    if (/not (?:signed|logged) in|authentication required/i.test(details)) {
+      return { quotas: [], warning: 'Antigravity CLI has no active sign-in. Sign in from CLI Setup, then select Refresh.' };
+    }
+    if (failure.killed || /timed? out|temporarily unavailable|connection (?:refused|reset)/i.test(details)) {
+      return { quotas: [], retryable: true, warning: 'Antigravity quota check timed out or the service was temporarily unavailable. Try Refresh.' };
+    }
+    return { quotas: [], warning: 'Antigravity CLI failed to return quota data. Try Refresh or check CLI Setup.' };
   }
 }

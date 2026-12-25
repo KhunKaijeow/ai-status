@@ -1,8 +1,10 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import type { ProviderId, QuotaWindow } from '../types.js';
 
 export interface LiveQuotaResult {
   quotas: QuotaWindow[];
   warning?: string;
+  retryable?: boolean;
 }
 
 export type ReadLiveQuotas = (
@@ -37,7 +39,12 @@ export class LiveQuotaCache {
     const time = now.getTime();
     let entry = this.entries.get(provider);
     if (mode === 'manual' || (mode === 'automatic' && (!entry || time - entry.time >= REFRESH_MS))) {
-      entry = { time, result: await load() };
+      let result = await load();
+      if (result.retryable && result.quotas.length === 0) {
+        await delay(1_000);
+        result = await load();
+      }
+      entry = { time, result };
       this.entries.set(provider, entry);
     }
     if (!entry) return { quotas: [] };

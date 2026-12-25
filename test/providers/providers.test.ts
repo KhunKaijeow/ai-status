@@ -122,6 +122,20 @@ describe('other local AI tool providers', () => {
     }
   });
 
+  it('retries a transient quota failure once before caching the startup reading', async () => {
+    const cache = new LiveQuotaCache();
+    const now = new Date('2026-12-23T10:30:00Z');
+    const quotas = [{ id: 'weekly', label: 'Weekly', usedPercent: 15 }];
+    let attempts = 0;
+    const load = async () => ++attempts === 1
+      ? { quotas: [], warning: 'Credential store unavailable', retryable: true }
+      : { quotas };
+
+    expect((await cache.read('antigravity', load, 'manual', now)).quotas).toEqual(quotas);
+    expect((await cache.read('antigravity', load, 'cached', now)).quotas).toEqual(quotas);
+    expect(attempts).toBe(2);
+  });
+
   it('geminiProvider counts sessions, projects, messages, and optional tokens', async () => {
     const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-status-gemini-'));
     try {

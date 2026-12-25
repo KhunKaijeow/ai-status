@@ -72,7 +72,9 @@ export function activate(context: vscode.ExtensionContext): void {
         const preferences = readOnlinePreferences();
         const mode = !preferences.allowOnlineQuotaChecks ? 'disabled'
           : forceLiveQuotas ? 'manual' : provider !== 'codex' && preferences.autoRefreshLiveQuotas ? 'automatic' : 'cached';
-        const result = await liveQuotaCache.read(provider, load, mode, now);
+        const result = await liveQuotaCache.read(provider,
+          () => readOnlinePreferences().allowOnlineQuotaChecks ? load() : Promise.resolve({ quotas: [] }),
+          mode, now);
         if (provider === 'codex' || result.quotas.length || result.warning) return result;
         if (mode === 'disabled') {
           return { ...result, warning: 'Account quotas are off. Enable AI Status: Allow Online Quota Checks in VS Code User Settings and rescan.' };
