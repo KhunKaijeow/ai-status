@@ -26,6 +26,7 @@ export const DASHBOARD_CSS = `
     }
     header {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 16px;
@@ -96,7 +97,7 @@ export const DASHBOARD_CSS = `
     .provider-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 0 12px; }
     .kpi-bar {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
       gap: 12px;
       margin-bottom: 24px;
     }
@@ -128,7 +129,7 @@ export const DASHBOARD_CSS = `
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
+      grid-template-columns: minmax(0, 1fr);
       gap: 14px;
       align-items: start;
     }
@@ -280,10 +281,11 @@ export const DASHBOARD_CSS = `
     }
     .error-box { background: rgba(248,81,73,0.12); border: 1px solid var(--crit); border-radius: 6px; padding: 6px 8px; color: var(--crit); font-size: 12px; }
     .card-foot { padding-top: 8px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; }
-    .card-foot, .compact-metric, .notice-banner-item, .notice-box, .error-box {
+    .card-foot, .compact-metric {
       white-space: nowrap;
       overflow-x: auto;
     }
+    .notice-banner-item, .notice-box, .error-box { overflow-wrap: anywhere; }
     .cli-setup { margin-bottom: 20px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; }
     .cli-setup summary { cursor: pointer; font-weight: 600; }
     .setup-content > p, .setup-row p { color: var(--muted); margin: 4px 0; }
@@ -301,5 +303,9 @@ export const DASHBOARD_CSS = `
       background: var(--vscode-button-secondaryBackground, var(--card));
     }
     .setup-actions button:hover { background: var(--vscode-button-secondaryHoverBackground, var(--border)); }
+    @media (max-width: 420px) {
+      body { padding: 14px 12px 28px; }
+      .dashboard-tabs { gap: 8px; }
+    }
     .empty { padding: 32px; text-align: center; color: var(--muted); border: 1px dashed var(--border); border-radius: 8px; }
 `;
