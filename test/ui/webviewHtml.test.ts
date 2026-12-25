@@ -89,6 +89,9 @@ describe('renderDashboardHtml', () => {
     expect(html.match(/<input type="checkbox" data-provider=/g)).toHaveLength(7);
     expect(html).toContain('vscode.getState()?.activeTab');
     expect(html).toContain('class="detail-body"');
+    expect(html).toContain('data-cli-action="installQuotaCli" data-tool="codex"');
+    expect(html).toContain('data-cli-action="loginQuotaCli" data-tool="codex"');
+    expect(html).toContain('data-cli-action="claudeQuotaSetup"');
     expect(html).not.toContain('id="detailPanel"');
     // Floating hover popover trigger must be completely removed
     expect(html).not.toContain('id="hoverPopover"');

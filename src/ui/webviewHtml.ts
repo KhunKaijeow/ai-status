@@ -10,6 +10,7 @@ import {
 } from '../utils/format.js';
 import { escapeHtml } from '../utils/svgBar.js';
 import { DASHBOARD_CSS } from './webviewStyles.js';
+import { isQuotaCliProvider, QUOTA_CLI_SETUP } from './cliSetup.js';
 
 export interface RenderDashboardOptions {
   nonce: string;
@@ -255,6 +256,31 @@ function renderGroupSection(
   </section>`;
 }
 
+function renderQuotaSetup(config: ExtensionConfig): string {
+  const cliProviders = config.enabledProviders.filter(isQuotaCliProvider);
+  const claude = config.enabledProviders.includes('claude');
+  const gemini = config.enabledProviders.includes('gemini');
+  if (!cliProviders.length && !claude && !gemini) return '';
+  return `<details class="cli-setup">
+    <summary>CLI setup and sign-in</summary>
+    <div class="setup-content">
+      ${cliProviders.length ? '<p>Live quotas require a trusted workspace and permission in VS Code User Settings.</p>' : ''}
+      ${cliProviders.map((id) => {
+        const item = QUOTA_CLI_SETUP[id];
+        return `<div class="setup-row">
+          <div><strong>${escapeHtml(item.name)}</strong><p>${escapeHtml(item.notes)}</p></div>
+          <div class="setup-actions">
+            <button type="button" data-cli-action="installQuotaCli" data-tool="${id}">Install CLI</button>
+            <button type="button" data-cli-action="loginQuotaCli" data-tool="${id}">Sign in</button>
+          </div>
+        </div>`;
+      }).join('')}
+      ${claude ? '<div class="setup-row"><div><strong>Claude Code</strong><p>Claude Code reports quota through an opt-in status line feed.</p></div><div class="setup-actions"><button type="button" data-cli-action="claudeQuotaSetup">Copy setup</button></div></div>' : ''}
+      ${gemini ? '<div class="setup-row"><div><strong>Gemini CLI</strong><p>Local activity only. Antigravity reports its own Gemini model quotas.</p></div></div>' : ''}
+    </div>
+  </details>`;
+}
+
 export function renderDashboardHtml(
   snapshot: UsageSnapshot,
   config: ExtensionConfig,
@@ -328,6 +354,7 @@ export function renderDashboardHtml(
 
   ${noticesHtml}
 
+  ${renderQuotaSetup(config)}
   <main>${bodyHtml}</main>
   </div>
 
@@ -410,6 +437,16 @@ export function renderDashboardHtml(
     document.getElementById('openQuotaSettings')?.addEventListener('click', () => {
       vscode.postMessage({ type: 'openQuotaSettings' });
     });
+    for (const button of document.querySelectorAll('[data-cli-action]')) {
+      button.addEventListener('click', () => {
+        vscode.postMessage({ type: button.dataset.cliAction, provider: button.dataset.tool });
+      });
+    }
+    const setup = document.querySelector('.cli-setup');
+    if (setup) {
+      setup.open = vscode.getState()?.cliSetupOpen === true;
+      setup.addEventListener('toggle', () => vscode.setState({ ...vscode.getState(), cliSetupOpen: setup.open }));
+    }
     window.addEventListener('message', ({ data }) => {
       if (data?.type !== 'clock') return;
       for (const element of document.querySelectorAll('[data-clock]')) {

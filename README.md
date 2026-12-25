@@ -54,6 +54,8 @@ The Dashboard defers rendering while hidden and updates only its time labels whe
 
 Open the Dashboard's **Settings** tab to edit any AI Status setting. Changes are saved to VS Code as you edit. **Rescan Local Tools** is available from either Dashboard tab.
 
+The Overview's **CLI setup and sign-in** section explains which quota sources use a CLI. **Install CLI** opens the provider's official instructions and **Sign in** opens its login command in a VS Code terminal in a trusted workspace.
+
 When a Codex quota window passes its reset time, AI Status marks it as awaiting a fresh reading and excludes the old percentage from alerts. **Rescan Local Tools** can read the current account limits through Codex App Server in a trusted workspace when **Allow Online Quota Checks** is enabled in VS Code User Settings. Starting a new Codex request can also provide an updated reading through the local session files.
 
 | Setting | Default | Description |

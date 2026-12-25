@@ -284,5 +284,22 @@ export const DASHBOARD_CSS = `
       white-space: nowrap;
       overflow-x: auto;
     }
+    .cli-setup { margin-bottom: 20px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; }
+    .cli-setup summary { cursor: pointer; font-weight: 600; }
+    .setup-content > p, .setup-row p { color: var(--muted); margin: 4px 0; }
+    .setup-content > p, .setup-row > div:first-child { min-width: 0; overflow-x: auto; white-space: nowrap; }
+    .setup-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--border); }
+    .setup-row > div:first-child { flex: 1 1 300px; }
+    .setup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .setup-actions button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 4px 9px;
+      white-space: nowrap;
+      color: var(--vscode-button-secondaryForeground, var(--fg));
+      background: var(--vscode-button-secondaryBackground, var(--card));
+    }
+    .setup-actions button:hover { background: var(--vscode-button-secondaryHoverBackground, var(--border)); }
     .empty { padding: 32px; text-align: center; color: var(--muted); border: 1px dashed var(--border); border-radius: 8px; }
 `;
