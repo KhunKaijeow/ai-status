@@ -71,6 +71,10 @@ describe('renderDashboardHtml', () => {
     expect(html).toContain("vscode.postMessage({ type: button.dataset.usageAction })");
     expect(html).toContain('aria-controls="overviewPanel"');
     expect(html).toContain('aria-controls="settingsPanel"');
+    expect(html).toContain('aria-controls="cliPanel"');
+    expect(html).toContain('aria-labelledby="cliTab" tabindex="0" hidden');
+    expect(html).toContain('data-cli-action="checkQuotaCli" data-tool="codex"');
+    expect(html).toContain('data-cli-status="codex" role="status"');
     expect(html).toContain('aria-labelledby="settingsTab" tabindex="0" hidden');
     expect(html).toContain('data-setting="showFiveHourUsage" checked');
     expect(html).toContain('data-setting="showWeeklyUsage" checked');

@@ -260,16 +260,17 @@ function renderQuotaSetup(config: ExtensionConfig): string {
   const cliProviders = config.enabledProviders.filter(isQuotaCliProvider);
   const claude = config.enabledProviders.includes('claude');
   const gemini = config.enabledProviders.includes('gemini');
-  if (!cliProviders.length && !claude && !gemini) return '';
-  return `<details class="cli-setup">
-    <summary>CLI setup and sign-in</summary>
+  return `<div class="cli-setup">
     <div class="setup-content">
+      ${!cliProviders.length && !claude && !gemini ? '<p>Enable a supported provider in Settings to see its CLI setup options.</p>' : ''}
       ${cliProviders.length ? '<p>Live quotas require a trusted workspace and permission in VS Code User Settings.</p>' : ''}
       ${cliProviders.map((id) => {
         const item = QUOTA_CLI_SETUP[id];
         return `<div class="setup-row">
-          <div><strong>${escapeHtml(item.name)}</strong><p>${escapeHtml(item.notes)}</p></div>
+          <div><strong>${escapeHtml(item.name)}</strong><p>${escapeHtml(item.notes)}</p>
+            <span class="cli-status" data-cli-status="${id}" role="status">Status not checked</span></div>
           <div class="setup-actions">
+            <button type="button" data-cli-action="checkQuotaCli" data-tool="${id}">Check status</button>
             <button type="button" data-cli-action="installQuotaCli" data-tool="${id}">Install CLI</button>
             <button type="button" data-cli-action="loginQuotaCli" data-tool="${id}">Sign in</button>
           </div>
@@ -278,7 +279,7 @@ function renderQuotaSetup(config: ExtensionConfig): string {
       ${claude ? '<div class="setup-row"><div><strong>Claude Code</strong><p>Claude Code reports quota through an opt-in status line feed.</p></div><div class="setup-actions"><button type="button" data-cli-action="claudeQuotaSetup">Copy setup</button></div></div>' : ''}
       ${gemini ? '<div class="setup-row"><div><strong>Gemini CLI</strong><p>Local activity only. Antigravity reports its own Gemini model quotas.</p></div></div>' : ''}
     </div>
-  </details>`;
+  </div>`;
 }
 
 export function renderDashboardHtml(
@@ -345,6 +346,7 @@ export function renderDashboardHtml(
   <nav class="dashboard-tabs" role="tablist" aria-label="AI Status views">
     <button id="overviewTab" role="tab" aria-selected="true" aria-controls="overviewPanel" type="button">Overview</button>
     <button id="settingsTab" role="tab" aria-selected="false" aria-controls="settingsPanel" tabindex="-1" type="button">Settings</button>
+    <button id="cliTab" role="tab" aria-selected="false" aria-controls="cliPanel" tabindex="-1" type="button">CLI Setup</button>
   </nav>
 
   <div id="overviewPanel" role="tabpanel" aria-labelledby="overviewTab" tabindex="0">
@@ -357,7 +359,6 @@ export function renderDashboardHtml(
 
   ${noticesHtml}
 
-  ${renderQuotaSetup(config)}
   <main>${bodyHtml}</main>
   </div>
 
@@ -428,6 +429,9 @@ export function renderDashboardHtml(
       </fieldset>
     </fieldset>
   </section>
+  <section id="cliPanel" role="tabpanel" aria-labelledby="cliTab" tabindex="0" hidden>
+    ${renderQuotaSetup(config)}
+  </section>
 
   <script nonce="${escapeHtml(options.nonce)}">
     const vscode = acquireVsCodeApi();
@@ -442,17 +446,29 @@ export function renderDashboardHtml(
     document.getElementById('openQuotaSettings')?.addEventListener('click', () => {
       vscode.postMessage({ type: 'openQuotaSettings' });
     });
+    const cliStatuses = new Map([...document.querySelectorAll('[data-cli-status]')]
+      .map(element => [element.dataset.cliStatus, element]));
     for (const button of document.querySelectorAll('[data-cli-action]')) {
       button.addEventListener('click', () => {
+        if (button.dataset.cliAction === 'checkQuotaCli') {
+          button.disabled = true;
+          cliStatuses.get(button.dataset.tool).textContent = 'Checking…';
+        }
         vscode.postMessage({ type: button.dataset.cliAction, provider: button.dataset.tool });
       });
     }
-    const setup = document.querySelector('.cli-setup');
-    if (setup) {
-      setup.open = vscode.getState()?.cliSetupOpen === true;
-      setup.addEventListener('toggle', () => vscode.setState({ ...vscode.getState(), cliSetupOpen: setup.open }));
+    for (const [provider, element] of cliStatuses) {
+      const status = vscode.getState()?.cliStatuses?.[provider];
+      if (typeof status === 'string') element.textContent = status;
     }
     window.addEventListener('message', ({ data }) => {
+      if (data?.type === 'cliStatus' && cliStatuses.has(data.provider)) {
+        cliStatuses.get(data.provider).textContent = data.status;
+        vscode.setState({ ...vscode.getState(), cliStatuses: { ...vscode.getState()?.cliStatuses, [data.provider]: data.status } });
+        for (const button of document.querySelectorAll('[data-cli-action="checkQuotaCli"]')) {
+          if (button.dataset.tool === data.provider) button.disabled = false;
+        }
+      }
       if (data?.type === 'usageRefreshComplete') {
         for (const button of refreshButtons) {
           button.disabled = false;
@@ -477,7 +493,8 @@ export function renderDashboardHtml(
       }
       vscode.setState({ ...vscode.getState(), activeTab: id });
     }
-    selectTab(vscode.getState()?.activeTab === 'settingsTab' ? 'settingsTab' : 'overviewTab');
+    const savedTab = vscode.getState()?.activeTab;
+    selectTab(tabs.some(tab => tab.id === savedTab) ? savedTab : 'overviewTab');
     for (const [index, tab] of tabs.entries()) {
       tab.addEventListener('click', () => selectTab(tab.id));
       tab.addEventListener('keydown', (event) => {

@@ -54,7 +54,7 @@ The Dashboard defers rendering while hidden and updates only its time labels whe
 
 Open the Dashboard's **Settings** tab to edit AI Status settings. **Refresh** updates usage and SQLite metrics immediately while reusing cached parses of unchanged session files. **Rescan Local Tools** also clears the session file cache before refreshing.
 
-The Overview's **CLI setup and sign-in** section explains which quota sources use a CLI. **Install CLI** opens the provider's official instructions and **Sign in** opens its login command in a VS Code terminal in a trusted workspace.
+The **CLI Setup** tab explains which quota sources use a CLI. **Install CLI** opens the provider's official instructions, and **Sign in** opens its login command in a VS Code terminal in a trusted workspace. **Check status** checks for a supported installation and verifies sign-in where possible. Copilot sign-in verification uses its account quota check, so it also requires the online quota permission in VS Code User Settings.
 
 When a Codex quota window passes its reset time, AI Status marks it as awaiting a fresh reading and excludes the old percentage from alerts. **Rescan Local Tools** can read the current account limits through Codex App Server in a trusted workspace when **Allow Online Quota Checks** is enabled in VS Code User Settings. Starting a new Codex request can also provide an updated reading through the local session files.
 

@@ -5,8 +5,9 @@ import * as vscode from 'vscode';
 import type { ExtensionConfig, UsageSnapshot } from '../types.js';
 import { dashboardClockLabels, renderDashboardHtml } from './webviewHtml.js';
 import { isDashboardSettingUpdate } from './dashboardSettings.js';
-import { isQuotaCliProvider, QUOTA_CLI_SETUP } from './cliSetup.js';
+import { checkQuotaCli, isQuotaCliProvider, QUOTA_CLI_SETUP } from './cliSetup.js';
 import { cliEnvironment, findInstalledCli } from '../utils/executable.js';
+import { readUserQuotaPreferences } from '../utils/liveQuotas.js';
 
 export class DashboardPanel implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
@@ -51,6 +52,10 @@ export class DashboardPanel implements vscode.Disposable {
           } finally {
             void webview.postMessage({ type: 'usageRefreshComplete' });
           }
+        } else if (msg?.type === 'checkQuotaCli' && isQuotaCliProvider(msg.provider)) {
+          const status = await checkQuotaCli(msg.provider, () => vscode.workspace.isTrusted,
+            () => readUserQuotaPreferences((key) => vscode.workspace.getConfiguration('aiStatus').inspect(key)).allowOnlineQuotaChecks);
+          void webview.postMessage({ type: 'cliStatus', provider: msg.provider, status });
         } else if (msg?.type === 'openQuotaSettings') {
           await vscode.commands.executeCommand('workbench.action.openSettings', 'aiStatus.allowOnlineQuotaChecks');
         } else if (msg?.type === 'claudeQuotaSetup') {

@@ -69,11 +69,14 @@ export async function requestCopilotQuota(child: QuotaProcess, timeoutMs = 8_000
   }
 }
 
-export async function readCopilotQuota(homeDir: string, platform: NodeJS.Platform): Promise<LiveQuotaResult> {
+export async function readCopilotQuota(
+  homeDir: string, platform: NodeJS.Platform, canRun = () => true,
+): Promise<LiveQuotaResult & { signedIn?: boolean }> {
   const executable = await findInstalledCli('copilot', homeDir, platform);
   if (!executable) {
     return { quotas: [], warning: 'Copilot quota requires the standalone GitHub Copilot CLI. Install it, sign in, then rescan.' };
   }
+  if (!canRun()) return { quotas: [] };
   try {
     // Only use the account RPC against the signed-in CLI, without opening a model session.
     const child = spawn(executable, ['--headless', '--no-auto-update', '--stdio'], {
@@ -83,7 +86,7 @@ export async function readCopilotQuota(homeDir: string, platform: NodeJS.Platfor
     return quotas.length ? { quotas } : { quotas, warning: 'GitHub Copilot CLI returned no percentage quotas for this account.' };
   } catch (error) {
     if (error instanceof ResponseError && /authenticat|sign(?:ed)?[ -]?in|log(?:ged)?[ -]?in/i.test(error.message)) {
-      return { quotas: [], warning: 'Sign in with the standalone Copilot CLI, then rescan to read your account quota.' };
+      return { quotas: [], signedIn: false, warning: 'Sign in with the standalone Copilot CLI, then rescan to read your account quota.' };
     }
     return { quotas: [], warning: 'Copilot quota unavailable. Check your CLI version and sign-in.' };
   }
